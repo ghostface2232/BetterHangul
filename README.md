@@ -24,13 +24,16 @@ PriType은 Swift와 InputMethodKit으로 만든 macOS용 한글 입력기입니�
   영어 모드에서는 PriType이 문자를 직접 삽입하지 않고, macOS `ABC`/`US` 키보드 레이아웃을 요청한 뒤 host 앱의 기본 입력 흐름으로 통과시킵니다.
 
 - **빠른 한글 조합**
-  두벌식 표준 자판을 지원합니다.
+  두벌식 표준 자판을 지원합니다. 키 하나를 글자로 바꾸는 데 걸리는 시간은 수 마이크로초입니다([BENCHMARK.md](BENCHMARK.md)).
 
 - **한자와 자모 특수문자**
   한글 입력 중 한자키를 누르면 커서 앞 단어의 한자 후보를 고를 수 있습니다. "대한민국" 뒤에서 누르면 大韓民國부터, 한 글자 뒤에서 누르면 그 글자의 후보가 나옵니다. 자음 입력 후 한자키를 누르면 `♥`, `★` 같은 자모 특수문자도 입력할 수 있습니다. 한자를 쓰지 않는다면 설정에서 한자 변환을 끌 수 있고, 그러면 사전을 불러오지 않고 한자키는 원래 키로 동작합니다.
 
 - **선택 가능한 전환키**
   macOS Caps Lock 입력 소스 전환을 쓰지 않는 경우, 우측 Command 등 원하는 키를 PriType 한/영 전환키로 지정할 수 있습니다. Caps Lock 전환이 켜져 있으면 PriType 전환키는 자동으로 비활성화됩니다.
+
+- **전환 제외 앱**
+  원격 데스크톱이나 가상 머신처럼 안쪽에서 따로 한/영을 전환하는 앱을 제외 목록에 넣으면, 그 앱이 앞에 있는 동안 PriType은 전환키와 한자키를 앱에 그대로 넘깁니다.
 
 - **macOS 설정 연동**
   스페이스 두 번으로 마침표 입력은 PriType 별도 설정이 아니라 macOS 텍스트 입력 설정을 따릅니다.
@@ -43,7 +46,9 @@ PriType은 Swift와 InputMethodKit으로 만든 macOS용 한글 입력기입니�
 1. [최신 릴리즈](https://github.com/ghostface2232/PriType-Swift/releases/latest)에서 `PriTypeV2_Release.pkg`를 다운로드합니다.
 2. PKG를 실행해 설치합니다. macOS가 "Apple이 확인할 수 없음"이라며 막으면, `시스템 설정 > 개인정보 보호 및 보안` 아래쪽의 **그래도 열기**를 누른 뒤 다시 실행합니다.
 3. `시스템 설정 > 키보드 > 텍스트 입력 > 입력 소스`에서 PriType `한글` 입력 소스를 추가합니다.
-4. PriType 내부의 한/영 모드는 사용자 지정 전환키로 즉시 전환됩니다.
+4. 메뉴 막대의 입력 메뉴에서 PriType을 선택합니다. 한/영은 전환키(기본값 우측 Command)로 바꿉니다.
+
+설정 창은 PriType을 선택한 상태에서 입력 메뉴의 `PriType 설정…`으로 엽니다.
 
 PriType 앱 번들은 기본적으로 `/Library/Input Methods/PriTypeV2.app`에 설치됩니다.
 
@@ -61,7 +66,15 @@ Caps Lock 입력 소스 전환을 쓰지 않는다면 PriType 설정에서 한/�
 
 전환키가 우측 Command 같은 수정키 하나라면 전환 시점을 고를 수 있습니다. "누르는 순간"(기본값)은 누르자마자 전환하며, 그 키는 다른 키와 조합되지 않습니다. "단독으로 탭"은 다른 키 없이 눌렀다 떼면 전환하고, 다른 키와 함께 누르면 원래 수정키로 동작합니다(예: 우측 Command + C로 복사).
 
+전환키와 한자키는 PriType 입력 소스가 선택돼 있을 때만 동작합니다. ABC나 다른 입력기를 선택해 둔 동안에는 PriType이 두 키를 앱에 그대로 넘깁니다.
+
+F5처럼 수정키 없이 지정한 키는 지정한 그대로 눌렀을 때만 동작합니다. ⌘F5처럼 다른 수정키(⌘⌃⌥⇧)와 함께 누르면 PriType이 가로채지 않습니다. 지정한 키가 Spotlight, 입력 소스 선택, 스크린샷 같은 macOS 단축키와 겹치면 설정 창이 알려 줍니다.
+
 우측 Command 전환이 동작하지 않으면 `시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용`에서 PriType 권한을 확인한 뒤, 필요하면 권한을 껐다 켜고 Mac을 재시동해 주세요. 손쉬운 사용 방식의 키 감지가 멈추면 PriType은 대체 경로로 넘어가는데, 이 경로에는 `입력 모니터링` 권한이 필요합니다. 두 권한의 상태는 PriType 설정의 권한 패널에서 볼 수 있습니다.
+
+### 제외 앱
+
+PriType 설정의 제외 앱에 앱을 추가하면, 그 앱의 입력칸에 포커스가 있는 동안 전환키와 한자키가 앱으로 그대로 전달됩니다. 원격 데스크톱이나 가상 머신 안의 입력기로 한/영을 전환할 때 씁니다.
 
 ## 지원 기능
 
@@ -70,9 +83,12 @@ Caps Lock 입력 소스 전환을 쓰지 않는다면 PriType 설정에서 한/�
 | 자판 배열 | 두벌식 표준 |
 | 입력 소스 | PriType 입력 소스 하나(한국어·영문 두 모드), 영문은 ABC/US 자판으로 pass-through |
 | 전환 | macOS Caps Lock 입력 소스 전환 또는 PriType 사용자 지정 전환키(누르는 순간 / 단독 탭) |
+| 제외 앱 | 지정한 앱에서는 전환키와 한자키를 앱에 그대로 전달 |
 | 한자 | 단어 단위 한자 후보창, 자모 특수문자 입력, 한자 변환 끄기 |
 | 텍스트 편의 기능 | macOS 더블스페이스 마침표 설정 연동 |
 | 업데이트 | GitHub Releases 확인 후 설정 창에서 바로 내려받아 설치(서명 검증 + 관리자 암호 한 번) |
+| 권한·시스템 | 손쉬운 사용·입력 모니터링 권한 상태 표시, ABC 입력 소스 끄기 |
+| 실험적 기능 | 윈도우식 직접 입력(조합 중인 글자를 밑줄 없이 입력, 네이티브 앱에만 적용) |
 
 ## 요구사항
 
@@ -104,7 +120,7 @@ swift Tools/sign_update.swift generate-key
 
 # 릴리스 워크플로가 하는 일과 같은 서명·검증
 UPDATE_SIGNING_KEY="<개인키>" swift Tools/sign_update.swift sign \
-    --pkg PriTypeV2_Release.pkg --version 2.9.0 --minimum-system-version 14.0
+    --pkg PriTypeV2_Release.pkg --version 2.9.6 --minimum-system-version 14.0
 swift Tools/sign_update.swift verify --pkg PriTypeV2_Release.pkg --public-key "<공개키>"
 ```
 
@@ -121,14 +137,16 @@ swift Tools/sign_update.swift verify --pkg PriTypeV2_Release.pkg --public-key "<
   macOS 입력 소스 설정에서 Caps Lock 전환 옵션이 켜져 있는지 확인해 주세요. PriType 설정에서 Caps Lock을 직접 전환키로 지정하는 방식은 사용하지 않습니다.
 
 - **우측 Command 전환이 안 될 때**
-  손쉬운 사용 권한이 필요합니다. 권한을 부여한 뒤에도 동작하지 않으면 PriType을 재실행하거나 Mac을 재시동해 주세요.
+  메뉴 막대의 입력 메뉴에서 PriType이 선택돼 있는지 먼저 확인해 주세요. 다른 입력 소스가 선택돼 있으면 전환키는 동작하지 않습니다. PriType이 선택돼 있는데도 안 되면 손쉬운 사용 권한이 필요합니다. 권한을 부여한 뒤에도 동작하지 않으면 PriType을 재실행하거나 Mac을 재시동해 주세요.
 
 ## 문서
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): 내부 구조, 입력 처리 흐름, 주요 모듈
 - [Docs/History.md](Docs/History.md): 지금의 구조가 왜 이렇게 됐는지에 대한 결정 기록
 - [Docs/DeviceVerification.md](Docs/DeviceVerification.md): 설치본을 실제 머신에 대고 검증하는 방법
+- [Docs/ReleaseRunnerSecurity.md](Docs/ReleaseRunnerSecurity.md): CI와 릴리스 실행 환경, 서명에 쓰는 시크릿
 - [BENCHMARK.md](BENCHMARK.md): 성능 측정 결과
+- [CONTRIBUTING.md](CONTRIBUTING.md): 개발 환경과 기여 절차
 - [CHANGELOG.md](CHANGELOG.md): 버전별 변경 사항
 
 ## 라이선스
