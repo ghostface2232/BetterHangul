@@ -110,7 +110,8 @@ struct SettingsView: View {
     @State private var conflictReset: DispatchWorkItem?
     @State private var isRestoringKeyBinding = false
     @State private var showCapsLockBlockedAlert = false
-    @State private var capsLockBlockedMessage = L10n.keyBinding.capsLockBlockedMessage
+    /// Which row refused Caps Lock. Only the toggle has a macOS setting to point to.
+    @State private var capsLockBlockedForHanja = false
     @State private var capsLockSwitchEnabled = false
 
     // Update check state
@@ -249,13 +250,19 @@ struct SettingsView: View {
                 checkForUpdates()
             }
         }
-        .alert(L10n.keyBinding.capsLockBlockedTitle, isPresented: $showCapsLockBlockedAlert) {
-            Button(L10n.keyBinding.capsLockOpenSettings) {
-                openInputSourceSettings()
+        .alert(capsLockBlockedForHanja ? L10n.keyBinding.capsLockBlockedHanjaMessage
+                                       : L10n.keyBinding.capsLockBlockedTitle,
+               isPresented: $showCapsLockBlockedAlert) {
+            if !capsLockBlockedForHanja {
+                Button(L10n.keyBinding.capsLockOpenSettings) {
+                    openInputSourceSettings()
+                }
             }
             Button(L10n.common.ok, role: .cancel) {}
         } message: {
-            Text(capsLockBlockedMessage)
+            if !capsLockBlockedForHanja {
+                Text(L10n.keyBinding.capsLockBlockedMessage)
+            }
         }
         // Attached at the root so a change is saved whichever pane made it.
         .onChange(of: toggleKeyBinding) { _, newValue in
@@ -369,7 +376,7 @@ struct SettingsView: View {
                 isDisabled: capsLockSwitchEnabled,
                 disabledReason: L10n.keyBinding.disabledByCapsLock,
                 valueOverride: capsLockSwitchEnabled ? L10n.keyBinding.managedByMacOS : nil,
-                onCapsLockBlocked: { showCapsLockBlocked(message: L10n.keyBinding.capsLockBlockedMessage) }
+                onCapsLockBlocked: { showCapsLockBlocked(forHanja: false) }
             )
 
             ToggleTriggerRow(
@@ -399,7 +406,7 @@ struct SettingsView: View {
                 isDisabled: !hanjaEnabled,
                 disabledReason: L10n.keyBinding.disabledByHanjaOff,
                 valueOverride: nil,
-                onCapsLockBlocked: { showCapsLockBlocked(message: L10n.keyBinding.capsLockBlockedHanjaMessage) }
+                onCapsLockBlocked: { showCapsLockBlocked(forHanja: true) }
             )
         } footer: {
             keyBindingNotes
@@ -813,8 +820,8 @@ struct SettingsView: View {
         capsLockSwitchEnabled = ConfigurationManager.shared.refreshCapsLockInputSourceSwitchEnabled()
     }
 
-    private func showCapsLockBlocked(message: String) {
-        capsLockBlockedMessage = message
+    private func showCapsLockBlocked(forHanja: Bool) {
+        capsLockBlockedForHanja = forHanja
         showCapsLockBlockedAlert = true
     }
 
