@@ -25,7 +25,7 @@ struct TextConvenienceHandlerTests {
     
     @Test("Normal space does not convert")
     func normalSpaceDoesNotConvert() {
-        let handler = TextConvenienceHandler()
+        let handler = TextConvenienceHandler(isDoubleSpacePeriodEnabled: { true })
         let delegate = MockComposerDelegate()
         delegate.fullText = "Hello"
         var buffer = "Hello"
@@ -37,7 +37,7 @@ struct TextConvenienceHandlerTests {
     
     @Test("Reset space state prevents conversion")
     func resetSpaceState() {
-        let handler = TextConvenienceHandler()
+        let handler = TextConvenienceHandler(isDoubleSpacePeriodEnabled: { true })
         let delegate = MockComposerDelegate()
         delegate.fullText = "Hello "
         var buffer = "Hello "
@@ -61,7 +61,6 @@ struct TextConvenienceHandlerTests {
         }
     }
 
-    // English mode performs no composition and is a pure pass-through, so it no
-    // longer routes through TextConvenienceHandler. The behaviour is covered by
-    // `HangulComposerTests.englishModePurePassthrough`.
+    // English mode also uses this handler for double-space substitution.
+    // See `ReviewFixRegressionTests.englishDoubleSpace` for controller coverage.
 }

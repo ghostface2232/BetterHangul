@@ -124,17 +124,25 @@ struct PreeditUnderlineTests {
 
 // MARK: - Finalize reason coverage
 
-/// Every composition-ending event must map to a finalize reason — the single path
-/// contract. This is a compile-time-ish guard: adding a new reason here forces the
-/// author to think about whether it routes through `InputSession.finalize`.
 @Suite("CompositionFinalizeReason")
 struct CompositionFinalizeReasonTests {
-    @Test("All session-ending events have a distinct reason")
-    func reasonsAreDistinct() {
-        let reasons: [CompositionFinalizeReason] = [
-            .appDeactivate, .deactivateServer, .mouseCommit,
-            .modeTransition, .systemModeSwitch
-        ]
-        #expect(Set(reasons.map(\.rawValue)).count == reasons.count)
+    @Test("Every finalize reason has its expected diagnostic name", arguments: [
+        CompositionFinalizeReason.appDeactivate, .deactivateServer, .mouseCommit,
+        .modeTransition, .shortcut, .systemModeSwitch, .deliveryModeChange
+    ])
+    func diagnosticNames(reason: CompositionFinalizeReason) {
+        #expect(reason.rawValue == expectedDiagnosticName(for: reason))
+    }
+
+    private func expectedDiagnosticName(for reason: CompositionFinalizeReason) -> String {
+        switch reason {
+        case .appDeactivate: "appDeactivate"
+        case .deactivateServer: "deactivateServer"
+        case .mouseCommit: "mouseCommit"
+        case .modeTransition: "modeTransition"
+        case .shortcut: "shortcut"
+        case .systemModeSwitch: "systemModeSwitch"
+        case .deliveryModeChange: "deliveryModeChange"
+        }
     }
 }

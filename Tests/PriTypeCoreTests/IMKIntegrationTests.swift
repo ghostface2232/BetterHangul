@@ -1347,6 +1347,7 @@ struct IMKIntegrationTests {
         let restore = Self.enableDirectInsertion()
         defer { restore() }
         let (harness, field) = start()
+        defer { harness.finish() }
         field.client.freezeReports = true   // every answer is the empty field
         #expect(!harness.press(.space))
         harness.type("rk")
@@ -1366,6 +1367,7 @@ struct IMKIntegrationTests {
         let restore = Self.enableDirectInsertion()
         defer { restore() }
         let (harness, field) = start()
+        defer { harness.finish() }
         harness.type("r")
         #expect(field.client.markedText == nil, "real text")
         field.client.select(NSRange(location: NSNotFound, length: 0))   // Google Docs
@@ -1381,6 +1383,7 @@ struct IMKIntegrationTests {
         let restore = Self.enableDirectInsertion()
         defer { restore() }
         let (harness, field) = start()
+        defer { harness.finish() }
         harness.type("gks")
         harness.churnFocus(of: field, during: .insertText, nestedActivation: false)
         harness.type("r")                                            // 한 committed, then ㄱ
