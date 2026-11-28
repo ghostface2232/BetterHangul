@@ -888,7 +888,7 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         let handled = Signposts.interval(Signposts.keystroke, Signposts.Stage.compose, id: signpostID, recording: recording) {
             composer.handle(event, delegate: session.adapter)
         }
-        if heldBeforeComposing { session.reanchorHeldDeactivation() }
+        if heldBeforeComposing { session.advanceHeldAnchor(past: composer.textCommittedByKey) }
         session.recordHandleResult(handled)
         return handled
     }

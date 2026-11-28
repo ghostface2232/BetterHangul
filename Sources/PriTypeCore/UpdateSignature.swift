@@ -105,8 +105,7 @@ public enum UpdateSignature {
         packageSize: Int,
         systemVersion: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion
     ) throws {
-        guard manifest.version.rangeOfCharacter(from: CharacterSet(charactersIn: "-+")) == nil,
-              ReleaseChannel.detect(tagName: manifest.version, name: nil, prerelease: false) == .stable else {
+        guard isStableVersion(manifest.version) else {
             throw Failure.nonStableManifest(version: manifest.version)
         }
         let manifestVersion = UpdateChecker.normalizeVersion(manifest.version)
@@ -121,6 +120,18 @@ public enum UpdateSignature {
         if let required = manifest.minimumSystemVersion,
            !satisfies(systemVersion, minimum: required) {
             throw Failure.unsupportedSystem(required: required)
+        }
+    }
+
+    /// Whether `version` is a plain release number: digits separated by dots,
+    /// with an optional leading "v". A list of what a stable version is, not of
+    /// what a prerelease looks like: "2.9.6rc1" has no marker to catch, and
+    /// compares as 2.9.6.
+    static func isStableVersion(_ version: String) -> Bool {
+        var number = Substring(version)
+        if number.hasPrefix("v") || number.hasPrefix("V") { number = number.dropFirst() }
+        return number.split(separator: ".", omittingEmptySubsequences: false).allSatisfy { part in
+            !part.isEmpty && part.allSatisfy { $0.isASCII && $0.isNumber }
         }
     }
 

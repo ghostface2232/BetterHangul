@@ -175,7 +175,7 @@ struct UpdateSignatureTests {
     }
 
     @Test("A signed manifest must name an unsuffixed stable release", arguments: [
-        "v2.9.0-beta.1", "V2.9.0+build.1", "2.9.0-custom", "2.9.0.rc1",
+        "v2.9.0-beta.1", "V2.9.0+build.1", "2.9.0-custom", "2.9.0.rc1", "2.9.0rc1", "2.9.0.pre1", "2.9.", "",
     ])
     func rejectsNonStableManifest(version: String) throws {
         let data = Self.manifestData(version: version, sha256: "abc123")

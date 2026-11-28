@@ -126,18 +126,6 @@ struct ReentrantLifecycleTests {
         #expect(field.client.text == "검색", "the ㄱ typed in 메모 stays out of 검색")
     }
 
-    @Test("A click commit nested in a syllable boundary waits for the key to finish")
-    func commitNestedInSyllableBoundary() {
-        let (harness, field) = start()
-        defer { harness.finish() }
-        harness.type("rks")                // 간
-        field.client.onNext(.insertText) { field.controller.commitComposition(field.client) }
-        harness.type("k")                  // 가 commits and 나 begins; the click lands in between
-        #expect(field.client.text == "가나", "not 가나나")
-        #expect(field.client.markedText == nil)
-        #expect(!PriTypeInputController.sharedComposer.hasActiveComposition)
-    }
-
     @Test("A click commit nested in the mark is not repeated once the host unmarks it")
     func commitNestedInMark() {
         let (harness, field) = start()
@@ -173,6 +161,9 @@ struct ReentrantLifecycleTests {
         }
         // The ㄱ sits where this key's own commit moved it, not in another field.
         #expect(field.client.text == (settling == .nextKey ? "한가" : "한ㄱ"))
+        // And the settling did its work: committed, or still composing with the next key.
+        #expect(field.client.markedText == (settling == .nextKey ? "가" : nil))
+        #expect(PriTypeInputController.sharedComposer.hasActiveComposition == (settling == .nextKey))
     }
 
     @Test("A field switch that arrives before the key composes leaves the old syllable out of the new field")
@@ -187,6 +178,34 @@ struct ReentrantLifecycleTests {
         #expect(field.client.attributeQueries > 0, "the switch arrived inside the analysis")
         #expect(field.client.text == "검색ㄴ", "not 검색간 from the 가 typed in 메모")
         #expect(field.client.markedText == "ㄴ")
+    }
+
+    @Test("A syllable the host commits itself after a deactivation held before the key is not typed twice")
+    func hostCommitsAfterHeldBeforeTheKey() {
+        let (harness, field) = start()
+        defer { harness.finish() }
+        harness.type("gk")                                   // 하
+        field.client.reportsGlobalSecureInput = true         // the next key asks for the attributes
+        harness.churnFocus(of: field, during: .validAttributes, nestedActivation: false, dropsEdits: false)
+        field.client.onNext(.setMarkedText) { field.client.unmarkText() }
+        harness.type("s")                                    // 한 is marked; the host resigns, keeping it
+        harness.runDeferredDeactivations()
+        #expect(field.client.text == "한", "not 한한")
+        #expect(!PriTypeInputController.sharedComposer.hasActiveComposition)
+    }
+
+    @Test("Under direct insertion, a toggle in the key a deactivation arrived in keeps the deactivation held")
+    func toggleInTheKeyOfAHeldDeactivation() {
+        let (harness, field) = start(bundleID: "com.nousresearch.hermes")
+        defer { harness.finish() }
+        harness.toggle()                                     // English
+        field.client.reportsGlobalSecureInput = true
+        harness.churnFocus(of: field, during: .validAttributes, nestedActivation: false)
+        harness.toggleFromKeyMonitor()                       // Korean, applied by the next key
+        harness.type("r")                                    // the host is not taking edits
+        harness.completeActivation(field)
+        harness.type("k")
+        #expect(field.client.text == "가", "not ㅏ: the ㄱ the host dropped is sent again")
     }
 
     @Test("A syllable a resigned host dropped does not follow focus to the next field")

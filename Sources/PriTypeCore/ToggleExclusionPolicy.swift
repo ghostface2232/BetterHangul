@@ -133,7 +133,7 @@ public final class ToggleExclusionPolicy: Sendable {
         // Clear the snapshot under the lock, unregister outside it: the removal
         // can synchronize against notification delivery already in flight, and a
         // keystroke must never wait on that.
-        let observer = state.withLock { state -> NSObjectProtocol? in
+        let (observer, inputSourceObserver) = state.withLock { state in
             defer {
                 state.observer = nil
                 state.inputSourceObserver = nil
@@ -142,11 +142,13 @@ public final class ToggleExclusionPolicy: Sendable {
                 state.excludedBundleIDs = []
                 state.otherInputSourceSelected = false
             }
-            return state.observer
+            return (state.observer, state.inputSourceObserver)
         }
         if let observer {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
         }
+        // Released here, outside the lock, like the unregistering above.
+        _ = inputSourceObserver
     }
 
     deinit {

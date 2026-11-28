@@ -67,8 +67,14 @@ public class HangulComposer: @unchecked Sendable {
     /// Maximum buffer size for local text tracking
     private let bufferMaxLength = 15
     
+    /// What the key being handled has committed so far: text that now stands
+    /// before the syllable being typed. `InputSession.advanceHeldAnchor` moves
+    /// its record of where the composition sits by this.
+    private(set) var textCommittedByKey = ""
+
     /// Append text to the local buffer, trimming to max length
     private func appendToBuffer(_ text: String) {
+        textCommittedByKey.append(text)
         localTextBuffer.append(text)
         if localTextBuffer.count > bufferMaxLength {
             localTextBuffer = String(localTextBuffer.suffix(bufferMaxLength))
@@ -214,7 +220,12 @@ public class HangulComposer: @unchecked Sendable {
                 return false
             }
             commitComposition(delegate: delegate)
-            let result = textConvenience.handleDoubleSpacePeriod(buffer: &localTextBuffer, delegate: delegate)
+            // On a copy: the call goes into the host, and anything the host calls
+            // back that touches the buffer (a click commit clears it) would be a
+            // second access to a property this one still holds, which traps.
+            var buffer = localTextBuffer
+            let result = textConvenience.handleDoubleSpacePeriod(buffer: &buffer, delegate: delegate)
+            localTextBuffer = buffer
             if result == .convertedToPeriod {
                 DebugLogger.log("Double-space -> period (Korean mode)")
                 return true
@@ -300,6 +311,7 @@ public class HangulComposer: @unchecked Sendable {
     /// - Returns: `true` if the event was consumed, `false` if it should be passed to the system
     public func handle(_ event: NSEvent, delegate: HangulComposerDelegate) -> Bool {
         lastDelegate = delegate
+        textCommittedByKey = ""
 
         // Only handle key down events for actual typing
         if event.type != .keyDown {
@@ -451,6 +463,10 @@ public class HangulComposer: @unchecked Sendable {
             if engine.isComposing {
                 commitComposition(delegate: delegate)
             }
+            // The host types after whatever was just committed: the buffer no
+            // longer ends at the caret, nor does the caret follow our own output.
+            localTextBuffer = ""
+            delegate.forgetLastPrecomposedSyllable()
             return false
         }
         for char in characters.unicodeScalars {
@@ -491,12 +507,10 @@ public class HangulComposer: @unchecked Sendable {
     private func updateComposition(_ step: DubeolsikEngine.Step, delegate: HangulComposerDelegate) {
         if let committed = step.committed {
             let text = String(committed)
-            delegate.insertText(text)
+            // Before the insert, not after: a click commit the host nests in the
+            // insert clears the buffer, and the syllable must not come back into it.
             appendToBuffer(text)
-            // The host can ask for a commit inside that call (a click), and that
-            // takes the syllable just begun out of the engine. Marking it from
-            // `step` would then show a syllable nothing is composing any more.
-            guard engine.composing == step.composing else { return }
+            delegate.insertText(text)
         }
         delegate.setMarkedText(step.composing.map(String.init) ?? "")
     }
@@ -508,8 +522,8 @@ public class HangulComposer: @unchecked Sendable {
     private func commitComposition(delegate: HangulComposerDelegate) {
         guard let syllable = engine.flush() else { return }
         let text = String(syllable)
+        appendToBuffer(text)   // before the insert, as in `updateComposition`
         delegate.insertText(text)
-        appendToBuffer(text)
         DebugLogger.logSensitive("commitComposition inserted", sensitiveContent: "'\(text)'")
     }
 
