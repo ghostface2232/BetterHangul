@@ -175,6 +175,20 @@ struct ReentrantLifecycleTests {
         #expect(field.client.text == (settling == .nextKey ? "한가" : "한ㄱ"))
     }
 
+    @Test("A field switch that arrives before the key composes leaves the old syllable out of the new field")
+    func fieldSwitchBeforeTheKeyComposes() {
+        let (harness, field) = start()
+        defer { harness.finish() }
+        field.client.insertText("메모 ", replacementRange: NSRange(location: NSNotFound, length: 0))
+        harness.type("rk")                                   // 가, in 메모
+        field.client.reportsGlobalSecureInput = true         // the next key asks for the attributes
+        harness.switchField(of: field, to: "검색", during: .validAttributes)
+        harness.type("s")                                    // the key belongs to 검색 by now
+        #expect(field.client.attributeQueries > 0, "the switch arrived inside the analysis")
+        #expect(field.client.text == "검색ㄴ", "not 검색간 from the 가 typed in 메모")
+        #expect(field.client.markedText == "ㄴ")
+    }
+
     @Test("A syllable a resigned host dropped does not follow focus to the next field")
     func heldDeactivationHostDroppedSyllable() {
         let (harness, first) = start()

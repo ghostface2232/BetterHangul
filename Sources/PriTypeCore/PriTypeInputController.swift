@@ -878,13 +878,16 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
 
         // 6. Compose. The writes to the host happen inside here, so this interval
         // carries the text APIs' own IPC with it.
+        // A deactivation that arrived earlier in this key (inside the context
+        // analysis) recorded where the composition sat before the key composed.
+        // Whether the host still fronts that field is settled before the key
+        // writes; then, if the key commits a syllable, the composition has moved
+        // on by it, and the record follows.
         let heldBeforeComposing = session.hostMayDropEdits
+        if heldBeforeComposing { session.reconcileHeldDeactivationBeforeComposing() }
         let handled = Signposts.interval(Signposts.keystroke, Signposts.Stage.compose, id: signpostID, recording: recording) {
             composer.handle(event, delegate: session.adapter)
         }
-        // A deactivation that arrived earlier in this key (inside the context
-        // analysis) recorded where the composition sat before the key composed.
-        // If the key committed a syllable, the composition has moved on by it.
         if heldBeforeComposing { session.reanchorHeldDeactivation() }
         session.recordHandleResult(handled)
         return handled

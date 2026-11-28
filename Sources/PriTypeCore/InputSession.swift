@@ -277,10 +277,22 @@ final class InputSession: @unchecked Sendable {
         heldAnchor = composer.hasActiveComposition ? hostAnchor() : nil
     }
 
+    /// The deactivation arrived before its key composed (inside the context
+    /// analysis), so the key is about to write. Settle now what the host did
+    /// with the syllable meanwhile, as a later settling would: a host that moved
+    /// to another field must not have the old field's syllable continued in it.
+    /// The deactivation itself stays held.
+    func reconcileHeldDeactivationBeforeComposing() {
+        guard hostMayDropEdits else { return }
+        reconcileHeldPreedit(since: heldAnchor)
+    }
+
     /// The key the deactivation arrived in has composed since: the anchor taken
     /// before it wrote anything no longer says where the composition is. A
     /// syllable it committed moved the composition on by that syllable, which a
-    /// later comparison would read as another field.
+    /// later comparison would read as another field. Only after
+    /// `reconcileHeldDeactivationBeforeComposing`: taken unchecked, the new
+    /// anchor would adopt whatever field the host fronts by now.
     func reanchorHeldDeactivation() {
         guard hostMayDropEdits, composer.hasActiveComposition else { return }
         heldAnchor = hostAnchor()
@@ -420,6 +432,10 @@ final class InputSession: @unchecked Sendable {
     func settleHeldDeactivation() {
         let anchor = heldAnchor
         hostMayDropEdits = false
+        reconcileHeldPreedit(since: anchor)
+    }
+
+    private func reconcileHeldPreedit(since anchor: HostAnchor?) {
         guard composesInMarkedText else { return }
         switch heldPreedit(composer.preeditForDisplay, since: anchor) {
         case .shown, .lost:
