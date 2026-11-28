@@ -180,6 +180,19 @@ struct ReentrantLifecycleTests {
         #expect(field.client.markedText == "ㄴ")
     }
 
+    @Test("A syllable begun by a key whose writes the host dropped is shown again, not taken for another field's")
+    func droppedWritesOfAKeyHeldBeforeItComposed() {
+        let (harness, field) = start()
+        defer { harness.finish() }
+        harness.type("gks")                                  // 한
+        field.client.reportsGlobalSecureInput = true         // the next key asks for the attributes
+        harness.churnFocus(of: field, during: .validAttributes, nestedActivation: false)
+        harness.type("r")                                    // the host takes neither the commit nor the ㄱ
+        harness.completeActivation(field)
+        #expect(field.client.markedText == "ㄱ", "the field is the same one; the ㄱ is its")
+        #expect(PriTypeInputController.sharedComposer.hasActiveComposition)
+    }
+
     @Test("A syllable the host commits itself after a deactivation held before the key is not typed twice")
     func hostCommitsAfterHeldBeforeTheKey() {
         let (harness, field) = start()

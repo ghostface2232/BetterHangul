@@ -283,7 +283,7 @@ final class InputSession: @unchecked Sendable {
     }
 
     /// Whether `heldAnchor` was taken before the key now being handled composed,
-    /// so that what the key commits moves the composition on from it. Not when
+    /// so that what the key commits moves the composition away from it. Not when
     /// the deactivation arrives inside the key's own writes: that anchor already
     /// has them behind it.
     private var anchorPredatesKey = false
@@ -303,18 +303,16 @@ final class InputSession: @unchecked Sendable {
         anchorPredatesKey = true
     }
 
-    /// The key has composed, and committed `committed` on the way: the
-    /// composition now sits that much further on, behind that text. Worked out
-    /// rather than read back: a host that ends the composition itself right
-    /// after the key, or reports late, would hand back a place that hides
-    /// exactly what the later comparison is for.
-    func advanceHeldAnchor(past committed: String) {
+    /// The key has composed. If it committed a syllable on the way, the anchor
+    /// no longer says where the composition sits, and nothing can say instead:
+    /// a host taking edits has it one syllable on, a host dropping them has it
+    /// where it was, and reading the host back cannot tell those from a host
+    /// that ended the composition itself or reports late. Without an anchor the
+    /// field is taken to be the one typed in, which is what is known.
+    func forgetHeldAnchor(movedBy committed: String) {
         defer { anchorPredatesKey = false }
-        guard anchorPredatesKey, let anchor = heldAnchor, anchor.isKnown, !committed.isEmpty else { return }
-        let before = ((anchor.textBefore ?? "") + committed) as NSString
-        heldAnchor = HostAnchor(
-            location: anchor.location + (committed as NSString).length,
-            textBefore: before.substring(from: max(0, before.length - Self.anchorContextLength)))
+        guard anchorPredatesKey, !committed.isEmpty else { return }
+        heldAnchor = nil
     }
 
     /// Where the composition meets the host's text: the start of the marked text,

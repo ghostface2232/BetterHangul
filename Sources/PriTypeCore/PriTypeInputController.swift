@@ -881,14 +881,14 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         // A deactivation that arrived earlier in this key (inside the context
         // analysis) recorded where the composition sat before the key composed.
         // Whether the host still fronts that field is settled before the key
-        // writes; then, if the key commits a syllable, the composition has moved
-        // on by it, and the record follows.
+        // writes; after it, a syllable the key committed has moved the
+        // composition off that record, which is then dropped.
         let heldBeforeComposing = session.hostMayDropEdits
         if heldBeforeComposing { session.reconcileHeldDeactivationBeforeComposing() }
         let handled = Signposts.interval(Signposts.keystroke, Signposts.Stage.compose, id: signpostID, recording: recording) {
             composer.handle(event, delegate: session.adapter)
         }
-        if heldBeforeComposing { session.advanceHeldAnchor(past: composer.textCommittedByKey) }
+        if heldBeforeComposing { session.forgetHeldAnchor(movedBy: composer.textCommittedByKey) }
         session.recordHandleResult(handled)
         return handled
     }

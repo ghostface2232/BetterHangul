@@ -67,9 +67,9 @@ public class HangulComposer: @unchecked Sendable {
     /// Maximum buffer size for local text tracking
     private let bufferMaxLength = 15
     
-    /// What the key being handled has committed so far: text that now stands
-    /// before the syllable being typed. `InputSession.advanceHeldAnchor` moves
-    /// its record of where the composition sits by this.
+    /// What the key being handled has committed so far: text sent to stand
+    /// before the syllable being typed. `InputSession.forgetHeldAnchor` reads it
+    /// to know whether the key moved the composition.
     private(set) var textCommittedByKey = ""
 
     /// Append text to the local buffer, trimming to max length
