@@ -92,9 +92,11 @@ public final class ToggleExclusionPolicy: Sendable {
         dispatchPrecondition(condition: .onQueue(.main))
         refreshExcludedBundleIDs(from: configuration)
         updateFrontmostBundleID(NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
-        refreshInputSourceSelection()
 
-        guard state.withLock({ $0.observer == nil }) else { return }
+        guard state.withLock({ $0.observer == nil }) else {
+            refreshInputSourceSelection()
+            return
+        }
         // Registering goes to the workspace's notification centre, which is not
         // this class's to make promises about. The tap thread waits on this lock
         // for every keystroke on the system, so nothing that can block belongs
@@ -117,6 +119,9 @@ public final class ToggleExclusionPolicy: Sendable {
             $0.observer = observer
             $0.inputSourceObserver = inputSourceObserver
         }
+        // Read after subscribing: a selection made in between would otherwise be
+        // neither read nor announced.
+        refreshInputSourceSelection()
     }
 
     /// Stop tracking. Clears both halves of the snapshot so no stale value can keep
@@ -182,6 +187,8 @@ public final class ToggleExclusionPolicy: Sendable {
     /// Ask macOS whether one of PriType's modes is the selected input source.
     /// Main thread: TIS requires it, and it is read outside the lock.
     private func refreshInputSourceSelection() {
+        // An announcement already on its way to the main queue outlives `stop()`.
+        guard state.withLock({ $0.inputSourceObserver != nil }) else { return }
         // TIS unable to say changes nothing: a wrong "another source" would
         // leave the toggle key dead until a field took focus.
         guard let selected = InputSourceManager.shared.selectedSourceIsPriType() else { return }

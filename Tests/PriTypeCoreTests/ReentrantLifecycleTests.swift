@@ -138,6 +138,43 @@ struct ReentrantLifecycleTests {
         #expect(!PriTypeInputController.sharedComposer.hasActiveComposition)
     }
 
+    @Test("A click commit nested in the mark is not repeated once the host unmarks it")
+    func commitNestedInMark() {
+        let (harness, field) = start()
+        defer { harness.finish() }
+        harness.type("gk")
+        field.client.onNext(.setMarkedText) {
+            field.controller.commitComposition(field.client)
+            field.client.unmarkText()      // the host ends its own composition after asking
+        }
+        harness.type("s")
+        #expect(field.client.text == "한", "not 한한")
+        #expect(!PriTypeInputController.sharedComposer.hasActiveComposition)
+    }
+
+    /// How a held deactivation that arrived before its key composed gets settled.
+    enum Settling: CaseIterable { case toggle, timeout, nextKey }
+
+    @Test("A deactivation that arrives before the key composes follows the key's own commit",
+          arguments: Settling.allCases)
+    func heldBeforeTheKeyComposes(_ settling: Settling) {
+        let (harness, field) = start()
+        defer { harness.finish() }
+        harness.type("gks")                                  // 한
+        field.client.reportsGlobalSecureInput = true         // the next key asks for the attributes
+        harness.churnFocus(of: field, during: .validAttributes, nestedActivation: false, dropsEdits: false)
+        harness.type("r")                                    // 한 commits; ㄱ is marked one place on
+        #expect(field.client.attributeQueries > 0, "the deactivation arrived inside the analysis")
+        #expect(field.client.markedText == "ㄱ")
+        switch settling {
+        case .toggle: harness.toggle()
+        case .timeout: harness.runDeferredDeactivations()
+        case .nextKey: harness.type("k")
+        }
+        // The ㄱ sits where this key's own commit moved it, not in another field.
+        #expect(field.client.text == (settling == .nextKey ? "한가" : "한ㄱ"))
+    }
+
     @Test("A syllable a resigned host dropped does not follow focus to the next field")
     func heldDeactivationHostDroppedSyllable() {
         let (harness, first) = start()

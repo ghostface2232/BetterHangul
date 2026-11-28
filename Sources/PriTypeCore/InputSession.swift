@@ -208,7 +208,7 @@ final class InputSession: @unchecked Sendable {
         // while its deactivation is still held. What the host did with the
         // syllable meanwhile decides whether there is anything left to commit.
         if hostMayDropEdits {
-            settleHeldDeactivation(since: heldAnchor)
+            settleHeldDeactivation()
         }
         guard composer.hasActiveComposition else {
             // Nothing to commit, but the session-ending event (e.g. a mouse click)
@@ -264,15 +264,26 @@ final class InputSession: @unchecked Sendable {
     }
 
     /// Where the composition sat in the host when the held deactivation arrived
-    /// (`nil` when nothing was being composed). Kept here, not only with the
+    /// (`nil` when nothing was being composed). Kept here, not with the
     /// controller holding the deactivation, because `finalize` must settle it
     /// whoever calls: the focus-loss observer calls from this session.
     private var heldAnchor: HostAnchor?
 
-    /// IMK deactivated this session's field inside a keystroke's call into the host.
-    func holdDeactivation(at anchor: HostAnchor?) {
+    /// IMK deactivated this session's field inside a keystroke's call into the
+    /// host. Record where the composition meets the host's text now: once that
+    /// call returns, the host may front another field.
+    func holdDeactivation() {
         hostMayDropEdits = true
-        heldAnchor = anchor
+        heldAnchor = composer.hasActiveComposition ? hostAnchor() : nil
+    }
+
+    /// The key the deactivation arrived in has composed since: the anchor taken
+    /// before it wrote anything no longer says where the composition is. A
+    /// syllable it committed moved the composition on by that syllable, which a
+    /// later comparison would read as another field.
+    func reanchorHeldDeactivation() {
+        guard hostMayDropEdits, composer.hasActiveComposition else { return }
+        heldAnchor = hostAnchor()
     }
 
     /// Where the composition meets the host's text: the start of the marked text,
@@ -379,7 +390,8 @@ final class InputSession: @unchecked Sendable {
     ///   back a mark of ours that landed there): the field it was typed in can no
     ///   longer be reached through this client, and hosts commit the marked text
     ///   of a field they leave. The caller ends the session as a real deactivation.
-    func resumeAfterHeldDeactivation(since anchor: HostAnchor?) -> Bool {
+    func resumeAfterHeldDeactivation() -> Bool {
+        let anchor = heldAnchor
         hostMayDropEdits = false
         guard composesInMarkedText else { return true }
         let preedit = composer.preeditForDisplay
@@ -405,7 +417,8 @@ final class InputSession: @unchecked Sendable {
     /// usual finalize commits the syllable: when the host committed it itself or
     /// moved to another field, end the composition here instead, so the finalize
     /// has nothing left to type twice or into the wrong field.
-    func settleHeldDeactivation(since anchor: HostAnchor?) {
+    func settleHeldDeactivation() {
+        let anchor = heldAnchor
         hostMayDropEdits = false
         guard composesInMarkedText else { return }
         switch heldPreedit(composer.preeditForDisplay, since: anchor) {

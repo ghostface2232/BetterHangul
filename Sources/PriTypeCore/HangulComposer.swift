@@ -442,14 +442,18 @@ public class HangulComposer: @unchecked Sendable {
 
         // Anything but printable ASCII is the host's to type, and the key with it:
         // a dead accent arrives together with the key it did not combine with
-        // ("¨1"), and typing only the digit here would lose the accent.
-        guard inputCharacters.unicodeScalars.allSatisfy({ KeyCode.isPrintableASCII($0.value) }) else {
+        // ("¨1"), and typing only the digit here would lose the accent. Such a
+        // key is judged by what it typed, not by its US position, which would
+        // already have dropped the accent.
+        let typed = event.characters ?? ""
+        let characters = letter == nil && typed.unicodeScalars.count > 1 ? typed : inputCharacters
+        guard characters.unicodeScalars.allSatisfy({ KeyCode.isPrintableASCII($0.value) }) else {
             if engine.isComposing {
                 commitComposition(delegate: delegate)
             }
             return false
         }
-        for char in inputCharacters.unicodeScalars {
+        for char in characters.unicodeScalars {
             typeCharacter(char, delegate: delegate)
         }
         return true
@@ -489,6 +493,10 @@ public class HangulComposer: @unchecked Sendable {
             let text = String(committed)
             delegate.insertText(text)
             appendToBuffer(text)
+            // The host can ask for a commit inside that call (a click), and that
+            // takes the syllable just begun out of the engine. Marking it from
+            // `step` would then show a syllable nothing is composing any more.
+            guard engine.composing == step.composing else { return }
         }
         delegate.setMarkedText(step.composing.map(String.init) ?? "")
     }

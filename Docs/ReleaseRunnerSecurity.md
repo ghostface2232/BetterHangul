@@ -24,7 +24,7 @@ ad-hoc 서명의 designated requirement는 바이너리 해시(`cdhash`)라서 �
 
 ## 변경 후 확인
 
-- 태그를 붙이기 전에 Actions 탭에서 Release workflow를 수동 실행(`Run workflow`)하면 빌드와 패키징만 하고 릴리스는 만들지 않는다. 수동 실행도 `UPDATE_SIGNING_KEY`가 있으면 `update.json`에 서명한다. PKG와 생성된 `update.json`·`update.json.sig`는 7일간 workflow artifact로 남는다.
+- 태그를 붙이기 전에 Actions 탭에서 Release workflow를 수동 실행(`Run workflow`)하면 빌드와 패키징만 하고 릴리스는 만들지 않는다. 수동 실행도 `UPDATE_SIGNING_KEY`가 있으면 `update.json`에 서명한다. 이 artifact는 릴리스 키로 서명됐으므로 설치본이 진짜 업데이트로 받아들인다. 베타 채널(`PriTypeReleaseChannel`이 `beta`)에서 실행하면 매니페스트 버전에 `-beta.rehearsal`을 붙여 서명하므로, 앱이 정식 릴리스로 받아들이지 않는다. PKG와 생성된 `update.json`·`update.json.sig`는 7일간 workflow artifact로 남는다.
 
 - release job이 GitHub-hosted `xcode-27`로 표시되는지 확인한다.
 - job 로그의 `designated =>` 줄이 의도한 서명(ad-hoc이면 `cdhash`, 인증서면 `certificate root`)인지 확인한다.

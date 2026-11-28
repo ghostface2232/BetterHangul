@@ -687,6 +687,17 @@ struct HangulComposerTests {
         #expect(delegate.insertedTexts == ["ㄱ"], "the syllable is committed first, and nothing else typed")
     }
 
+    @Test("A dead accent is not lost where digits are read by their US position")
+    func deadKeyWithDigitUnderDisplacedPunctuation() {
+        let (composer, delegate) = makeComposer()
+        composer.assumeLatinLayout(lettersTypingOtherwise: [46])   // AZERTY: M types a comma
+
+        let handled = composer.handle(TestEventFactory.keyEvent(char: "\u{A8}&", keyCode: 18)!, delegate: delegate)
+
+        #expect(!handled, "not typed as the 1 of the key's US position, without the accent")
+        #expect(delegate.insertedTexts.isEmpty)
+    }
+
     private func makeComposer() -> (HangulComposer, MockComposerDelegate) {
         let composer = HangulComposer(configuration: MockConfiguration())
         let delegate = MockComposerDelegate()
