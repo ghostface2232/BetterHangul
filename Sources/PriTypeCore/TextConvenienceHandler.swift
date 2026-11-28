@@ -10,7 +10,8 @@ import Cocoa
 /// ## Usage
 /// ```swift
 /// let handler = TextConvenienceHandler()
-/// let result = handler.handleDoubleSpacePeriod(delegate: myDelegate)
+/// var buffer = ""
+/// let result = handler.handleDoubleSpacePeriod(buffer: &buffer, delegate: myDelegate)
 /// ```
 public final class TextConvenienceHandler: @unchecked Sendable {
     private let isDoubleSpacePeriodEnabled: @Sendable () -> Bool

@@ -8,6 +8,7 @@
 <p align="center">
   <a href="https://github.com/ghostface2232/PriType-Swift/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ghostface2232/PriType-Swift?label=release"></a>
   <img alt="macOS" src="https://img.shields.io/badge/macOS-14.0%2B-111111">
+  <img alt="Apple silicon" src="https://img.shields.io/badge/Apple%20silicon-arm64-111111">
   <img alt="Swift" src="https://img.shields.io/badge/Swift-6.2-F05138">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
@@ -75,7 +76,7 @@ Caps Lock 입력 소스 전환을 쓰지 않는다면 PriType 설정에서 한/�
 
 ## 요구사항
 
-- macOS 14.0 Sonoma 이상
+- macOS 14.0 Sonoma 이상, Apple silicon Mac(배포 패키지)
 - Swift 6.2 이상
 
 ## 빌드

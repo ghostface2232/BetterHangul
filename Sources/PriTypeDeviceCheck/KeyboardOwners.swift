@@ -1,6 +1,6 @@
 import Foundation
 
-/// Who, besides this process, is known to take exclusive hold of keyboards.
+/// Keyboard-related processes to look for when a check cannot open the keyboards.
 ///
 /// ## Why this is a list of names and not a lookup
 ///
@@ -15,14 +15,13 @@ import Foundation
 /// Karabiner-Elements had the keyboards, and the run had sent someone off to
 /// break their own input method for no reason.
 ///
-/// So the process list is consulted for the owners that are actually plausible,
-/// every match is reported, and no claim is made that the list is complete.
+/// The process list gives the operator leads to check, including whether the
+/// installed input method is running. It cannot identify the exclusive owner.
 enum KeyboardOwners {
-    /// Processes that seize HID keyboards, by the substring that identifies them.
+    /// Keyboard-related processes, by the substring that identifies them.
     ///
-    /// Keyboard remappers and virtual-keyboard drivers grab devices exclusively;
-    /// that is how they work. PriType's own installed build is here because it is
-    /// the expected owner on a working Mac.
+    /// Remappers and virtual-keyboard drivers can seize devices. PriTypeV2
+    /// opens keyboards non-exclusively and is listed for context.
     static let known: [(substring: String, name: String)] = [
         ("PriTypeV2", "PriTypeV2 (the installed input method)"),
         ("Karabiner", "Karabiner-Elements"),
@@ -32,7 +31,7 @@ enum KeyboardOwners {
         ("kmonad", "kmonad"),
     ]
 
-    /// The known keyboard-grabbing processes running right now.
+    /// The recognized keyboard-related processes running right now.
     ///
     /// - Parameter runningCommands: one entry per running process, as a command
     ///   path. Injected so the matching can be tested without a process table.
@@ -50,7 +49,8 @@ enum KeyboardOwners {
             return "another process owns the keyboards; nothing this check recognizes is running, "
                  + "so look for a keyboard remapper or another input method"
         }
-        return "another process owns the keyboards; running now: \(owners.joined(separator: ", "))"
+        return "another process owns the keyboards; check for a keyboard remapper. "
+             + "PriTypeV2 opens keyboards non-exclusively. Running now: \(owners.joined(separator: ", "))"
     }
 
     /// Ask the system which of them are running. Returns the advice line.

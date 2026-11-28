@@ -140,8 +140,8 @@ public struct HIDOpenCheck: DeviceCheck {
             return .skipped("this process already had the keyboards open",
                             evidence: "no IOHIDManagerOpen was performed by this check")
         case .failure(.keyboardsExclusivelyOwned(let code)):
-            // The installed input method is holding them, which is the normal
-            // state of a working Mac — and the reason this cannot be a failure.
+            // A process has seized the keyboards, so this check could not run.
+            // The installed PriTypeV2 normally opens them non-exclusively.
             return .skipped(KeyboardOwners.currentAdvice(),
                             evidence: "IOReturn \(code) (kIOReturnExclusiveAccess)")
         case .failure(.inputMonitoringDenied):

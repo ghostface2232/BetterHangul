@@ -7,7 +7,7 @@ import Cocoa
 /// `UpdateNotifier` handles:
 /// - Deferring notification permission until an update notification is needed
 /// - Sending local notifications when an update is available
-/// - Handling notification click actions (opening the release page)
+/// - Opening the Update pane in Settings when the notification is clicked
 ///
 /// ## Usage
 /// ```swift

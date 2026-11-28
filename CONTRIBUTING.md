@@ -6,12 +6,12 @@ Thank you for your interest in contributing to PriType-Swift! This document prov
 
 ### Prerequisites
 - macOS 14 (Sonoma) or later
-- Xcode 15+ with Swift 6.0
+- Xcode 26.3 or later with Swift 6.2 or later (CI uses Xcode 26.3 and Xcode 27)
 - Accessibility permissions (System Settings → Privacy & Security → Accessibility)
 
 ### Building
 ```bash
-git clone https://github.com/your-org/PriType-Swift.git
+git clone https://github.com/ghostface2232/PriType-Swift.git
 cd PriType-Swift
 swift build
 ```
@@ -30,7 +30,7 @@ swift test
 
 ### Formatting
 - Configure SwiftLint: `.swiftlint.yml` is included
-- Maximum line length: 150 characters (warning), 200 (error)
+- CI runs SwiftLint with `--strict` and the `line_length` rule disabled
 - Use 4-space indentation
 
 ## Pull Request Process
@@ -38,7 +38,7 @@ swift test
 1. **Fork** the repository and create your branch from `main`
 2. **Test** your changes with `swift test`
 3. **Update** documentation if you're changing public APIs
-4. **Update** CHANGELOG.md under `[Unreleased]` section
+4. **Record** notable release changes in CHANGELOG.md under dated version headings
 5. **Submit** your PR with a clear description
 
 ## Reporting Issues

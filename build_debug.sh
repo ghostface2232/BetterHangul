@@ -16,7 +16,7 @@ RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 PKG_OUTPUT="PriTypeV2_Debug.pkg"
 COMPONENT_PLIST="PriTypeV2_components.plist"
 # Signing identities: the environment's, else the first Developer ID in the
-# keychain (as build_release.sh does), never one developer's hard-coded name.
+# keychain for each certificate type.
 APP_SIGN="${APP_SIGN:-$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application:/ {print $2; exit}')}"
 PKG_SIGN="${PKG_SIGN:-$(security find-identity -v | awk -F'"' '/Developer ID Installer:/ {print $2; exit}')}"
 if [ -z "$APP_SIGN" ] || [ -z "$PKG_SIGN" ]; then

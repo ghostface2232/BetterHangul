@@ -45,9 +45,12 @@ PriTypeV2.app
 4. 앞에 있는 앱을 추적해 전환 제외 앱을 판정할 준비를 한다(`ToggleExclusionPolicy.start`).
 5. 키 모니터를 시작한다(`KeyMonitors.start`, 설정 창의 권한 버튼도 같은 함수를 부른다).
    - 손쉬운 사용 권한이 없으면 시스템 요청 창을 띄우고, 허용될 때까지 1초마다 확인한 뒤 다시 시작한다.
-   - `RightCommandSuppressor`(CGEventTap)를 시작한다. 탭은 만들어지는 순간 켜져 있으므로 바로 끄고, 전용 스레드가 소스를 붙인 뒤에 켠다. IOKit 대체 경로는 탭이 준비된 뒤, 켜기 직전에 멈춘다. 그래서 그 사이의 누름은 두 모니터 중 정확히 하나만 본다(둘 다 놓치지도, 둘 다 전환하지도 않는다). 이때 `hidd`와의 블로킹 IPC가 탭 잠금 안에서 돌지만, 탭이 아직 꺼져 있어 그 잠금을 기다리는 키 입력은 없다. 실패하거나 나중에 탭이 시간 초과로 반복해서 꺼지면 `IOKitManager`로 넘기고, 60초 뒤 탭을 다시 시도한다. IOKit 경로는 입력 모니터링 권한을 확인하고, 없으면 요청한 뒤 허용될 때까지 2초마다 확인한다.
-6. 한자 변환이 켜져 있으면 백그라운드에서 한자 사전을 매핑한다.
-7. 업데이트 알림을 준비하고, 자동 확인이 켜져 있으면 백그라운드에서 새 버전을 확인한다.
+   - `RightCommandSuppressor`(CGEventTap)를 시작한다. 탭은 만들어지는 순간 켜져 있으므로 바로 끄고, 전용 스레드가 소스를 붙인 뒤에 켠다. IOKit 대체 경로는 탭이 준비된 뒤, 켜기 직전에 멈춘다. 전환 중에는 메인 런루프의 HID 콜백이 실행되지 못하므로 두 모니터가 모두 누름을 놓칠 수 있다. 두 모니터가 같은 누름을 처리하는 일은 없다. 이때 `hidd`와의 블로킹 IPC가 탭 잠금 안에서 돌지만, 탭이 아직 꺼져 있어 그 잠금을 기다리는 키 입력은 없다. 실패하거나 나중에 탭이 시간 초과로 반복해서 꺼지면 `IOKitManager`로 넘기고, 60초 뒤 탭을 다시 시도한다. IOKit 경로는 입력 모니터링 권한을 확인하고, 없으면 요청한 뒤 허용될 때까지 2초마다 확인한다.
+6. 현재 라틴 배열을 읽고 입력 소스 변경을 감시한다(`LatinLayoutWatcher.start()`).
+7. 한자 변환이 켜져 있으면 백그라운드에서 한자 사전을 매핑한다.
+8. 업데이트 알림을 준비한다.
+9. 이전 실행에서 시작한 업데이트 설치 결과를 확인한다(`UpdateInstaller.reportPendingInstall()`).
+10. 자동 확인이 켜져 있으면 백그라운드에서 새 버전을 확인한다.
 
 ## 키 입력 경로
 
@@ -70,7 +73,7 @@ keyDown ──► PriTypeInputController.handle(event, client)
 - 영문 모드: 조합 중인 글자가 있으면 확정하고 `false`를 돌려준다. 키 처리는 앱이 한다. 예외는 더블스페이스 마침표다. macOS는 이것을 입력 소스에서 처리하므로 서드파티 입력기 뒤에서는 어느 앱도 하지 않는다. 그래서 빠른 두 번째 공백일 때만 커서 앞 두 글자를 앱에서 읽어, 한글 모드와 같은 확인 경로로 바꾼다. 첫 공백은 앱이 넣는다.
 - 한자 후보창이 떠 있으면 키를 후보창에 먼저 넘긴다.
 - ⌘·⌃·⌥가 눌린 키: 조합을 확정하고 앱으로 넘긴다(단축키). ⌘는 그보다 먼저, 누르는 순간 탭이 확정을 요청한다(`InputModeCoordinator.requestShortcutCommit`). 앞서 친 키가 아직 IMK에 오는 중이면 그 키를 기다리고, 아니면 곧바로 확정한다. Chromium·Electron은 조합 중에 도착한 키를 IME가 처리한 키(`VKEY_PROCESSKEY`)로 페이지에 넘기고, 입력기가 편집 명령을 남긴 경우(⌘←)에만 원래 키를 다시 보낸다. 단축키의 키에서 확정하면 ⌘A·⌘Z·⌘Enter가 사라진다. 한자 후보창이 떠 있으면 창을 닫으며 조합 중인 글자를 확정한다. 한자키로 지정한 ⌘는 단축키의 시작으로 보지 않는다. 한자키가 ⌘가 들어간 조합(⌘H 등)이면 ⌘만으로는 어느 쪽인지 알 수 없어, 다음 키가 한자키가 아닐 때 그 키에서 확정을 요청한다. 이때 Chromium에서는 확정이 단축키의 키보다 늦을 수 있다.
-- 글자 키 26개는 현재 라틴 배열이 만든 문자가 아니라 키 위치(`QwertyKeyMap`, US QWERTY)로 해석한다. Dvorak·Colemak·AZERTY에서도 같은 자모가 나오고, 윗줄 자모는 Shift로만 고른다(Caps Lock 무시). 그 밖의 키는 배열이 만든 문자를 그대로 쓰며 조합 엔진에 넘기지 않는다. 단, 글자 키에 문장부호를 둔 배열(AZERTY의 M 자리 쉼표, Dvorak의 Q W E 자리 `' , .`, Colemak의 P 자리 `;`)에서는 그 문장부호가 자모에 밀려 칠 키가 없어지므로, 숫자·문장부호 키를 US 위치로 읽는다(`LatinLayoutObserver`, `QwertyKeyMap.punctuation`). 판정은 입력을 보고 한다. 글자 키가 글자가 아닌 문자를 한 번 쳐야 켜지므로, 입력기가 시작된 뒤 그 키(AZERTY라면 ㅡ)를 처음 치기 전까지는 배열의 문자가 그대로 나온다. 각 글자 키는 마지막으로 친 문자로 판정하므로, 배열이 바뀌면 해당 글자 키를 다시 칠 때 따라간다. dead key 뒤처럼 두 글자 이상이 온 입력은 판정에 쓰지 않는다. US 위치로 읽을 때 숫자는 Shift 없이 나오고(AZERTY와 반대), ISO 자판과 위치가 엇갈리는 키 50(`` ` ``/`~`)은 제외한다. 독일어·북유럽처럼 글자 키가 모두 글자인 배열은 ö·ü 같은 문자를 그대로 친다.
+- 글자 키 26개는 현재 라틴 배열이 만든 문자가 아니라 키 위치(`QwertyKeyMap`, US QWERTY)로 해석한다. Dvorak·Colemak·AZERTY에서도 같은 자모가 나오고, 윗줄 자모는 Shift로만 고른다(Caps Lock 무시). 그 밖의 키는 배열이 만든 문자를 그대로 쓰며 조합 엔진에 넘기지 않는다. 단, 글자 키에 문장부호를 둔 배열(AZERTY의 M 자리 쉼표, Dvorak의 Q W E 자리 `' , .`, Colemak의 P 자리 `;`)에서는 그 문장부호가 자모에 밀려 칠 키가 없어지므로, 숫자·문장부호 키를 US 위치로 읽는다(`LatinLayoutObserver`, `QwertyKeyMap.punctuation`). `LatinLayoutWatcher`가 시작할 때와 입력 소스가 바뀔 때 현재 라틴 배열을 읽는다. 라틴 배열이 달라지면 글자가 아닌 문자를 만드는 글자 키를 조합기에 설정하고, 이후에는 각 글자 키를 칠 때 관측한 문자로 그 키의 판정을 갱신한다. dead key 뒤처럼 두 글자 이상이 온 입력은 판정에 쓰지 않는다. US 위치로 읽을 때 숫자는 Shift 없이 나오고(AZERTY와 반대), ISO 자판과 위치가 엇갈리는 키 50(`` ` ``/`~`)은 제외한다. 독일어·북유럽처럼 글자 키가 모두 글자인 배열은 ö·ü 같은 문자를 그대로 친다.
 - 특수 키
   - Return: 조합을 확정하고 키는 앱으로 넘긴다. Hermes는 확정만 하고 키를 소비한다(`ClientCompatibilityPolicy`).
   - Esc: 조합 중이면 취소하고 소비, 아니면 앱으로 넘긴다.
@@ -99,9 +102,11 @@ keyDown ──► PriTypeInputController.handle(event, client)
 | `deactivateServer` | IMK가 포커스를 옮길 때. 위에서 이미 확정했다면 아무 일도 하지 않는다 |
 | `mouseCommit` | 조합 영역 밖을 클릭해 IMK가 `commitComposition:`을 부를 때 |
 | `modeTransition` | 사용자 전환키 |
+| `shortcut` | 단축키가 도착하기 전에 이벤트 탭이 ⌘ 누름을 보고 확정을 요청할 때 |
 | `systemModeSwitch` | macOS가 다른 PriType 모드를 선택했을 때(Caps Lock, 입력 메뉴) |
+| `deliveryModeChange` | 현재 전달 어댑터가 결정된 전달 방식과 달라 교체할 때 |
 
-확정은 `insertText(문자열, replacementRange: NSNotFound)` 한 번이다. 앱이 자기 조합 영역을 확정 문자열로 바꾼다. 확정할 문자열이 없는데 조합 영역이 남아 있으면 빈 문자열로 그 영역을 지운다. 직접 삽입 모드에서는 글자가 이미 문서에 있으므로 엔진만 비운다. 조합 중이 아니면 아무 일도 하지 않으므로 여러 번 불려도 안전하다.
+조합 표시를 확정할 때는 `insertText(문자열, replacementRange: NSNotFound)`를 한 번 호출한다. 앱이 자기 조합 영역을 확정 문자열로 바꾼다. 직접 삽입으로 글자가 이미 문서에 있으면 다시 삽입하지 않고 조합기를 비운다. 조합 중이 아니면 어댑터 상태만 정리하고, 앱에 남은 조합 영역에는 손대지 않는다.
 
 앱을 막 바꾼 직후에는 IMK가 첫 키를 다른 컨트롤러에 주고 몇 ms 뒤 그 컨트롤러를 거두어 같은 앱의 다른 컨트롤러를 활성화하기도 한다(실측: KakaoTalk 4ms, TextEdit 16ms). 거둔 클라이언트에 확정한 글자는 어느 입력칸에도 들어가지 않는다(카톡 → ㅏ톡). 그래서 컨트롤러가 엔진을 넘겨받은 지(또는 새 세션을 연 지) `churnWindow`(50ms)도 안 되어 떠나는 조합 표시는 확정하지 않고, 음절을 공유 엔진에서 꺼내 넘겨 둔다. 엔진이 비어 있으므로 그사이 다른 세션의 확정 경로는 그 음절을 건드리지 못한다. 같은 앱의 세션이 오면 음절을 엔진에 되돌리고 표시를 다시 해서 이어 조합한다. 그사이 모드가 영어로 바뀌었으면(전환키, 또는 macOS가 활성화 전에 영어를 선택) 표시하지 않고 그 입력칸에 확정한다. 다른 앱에 키가 입력되거나 아무 세션도 이어받지 않은 채 대기(보류된 비활성화와 같은 0.3초)가 끝나면 전처럼 원래 클라이언트에 확정한다. 다른 앱이 활성화되는 것만으로는 판정하지 않는다. KakaoTalk에서 TextEdit으로 옮길 때 IMK는 TextEdit의 입력칸에 앞서 KakaoTalk을 한 번 더 활성화하고, 그 뒤 입력칸의 다음 키는 50ms보다 늦게 올 수 있다. 넘길 수 있는 것은 조합 표시뿐이다. 실제 텍스트는 이미 문서에 있거나, 거둔 클라이언트가 버렸거나 둘 중 하나인데, 다시 읽어 봐도 가릴 수 없다(보고가 늦는 앱은 받은 글자도 버린 것처럼 보인다). 그래서 직접 삽입도 컨트롤러가 입력칸을 넘겨받은 지 `churnWindow`가 안 된 키로 시작한 음절은 조합 표시로 입력한다. 사람은 클릭하고 50ms 안에 치지 못하므로 이 경우는 사실상 IMK의 교체 소동뿐이다. 넘겨받은 음절도 전달 방식과 상관없이 끝날 때까지 조합 표시로 보인다. 활성화 소동이 아직 끝나지 않았을 수 있는데, 버려진 조합 표시는 다시 보내면 되지만 실제 텍스트는 앱이 받았는지 모른 채 다시 보낼 수 없다. 사람은 입력칸을 켜고 50ms 안에 글자를 치고 떠날 수 없으므로 평소 동작은 바뀌지 않는다.
 
@@ -175,7 +180,7 @@ Caps Lock, 입력 메뉴, 그리고 4단계 통보에 대한 응답이 모두 �
 - 원본은 libhangul의 `Tools/hanja/hanja.txt`(항목 303,494개, 키 222,709개)다. `PriTypeHanjaCompiler`가 이를 키의 UTF-8 바이트 순으로 정렬한 바이너리 `Resources/hanja.dat`로 만든다. 헤더, 원본 라이선스, 레코드 오프셋 표, `키\n(한자\t뜻\n)*` 레코드로 구성된다.
 - 컴파일할 때 두 음절 이상 단어의 후보는 원본에 뜻이 적힌 것(흔히 쓰는 단어)을 앞으로 올린다. 원본은 한자 코드 순이라 한국 → 寒國이 韓國보다 앞섰다. 한 음절 후보는 원본 순서 그대로다.
 - 앱은 파일을 메모리 매핑하고 이진 탐색한다. 로딩은 헤더와 오프셋 표 검증뿐이라 약 1ms이고, 검색이 건드린 페이지만 메모리에 올라온다.
-- 앱 시작 시 백그라운드에서 미리 매핑한다. 다른 스레드가 매핑하는 중에 들어온 검색은 기다리지 않고 빈 결과를 돌려준다.
+- 앱 시작 시 백그라운드에서 미리 매핑한다. 다른 스레드가 매핑하는 중에 들어온 검색은 최대 0.2초 기다리고, 그때까지 매핑이 끝나지 않으면 빈 결과를 돌려준다. 단어 검색은 첫 끝말 검색에서만 기다린다.
 - 테스트가 커밋된 `hanja.dat`가 원본과 일치하는지, 검색 결과가 libhangul `HanjaTable`과 같은지 확인한다.
 - 설정에서 한자 변환을 끄면 매핑을 해제하고, 두 키 모니터 모두 한자키를 가로채지 않는다.
 
@@ -189,7 +194,7 @@ Caps Lock, 입력 메뉴, 그리고 4단계 통보에 대한 응답이 모두 �
 
 조합 중인 글자는 후보창이 떠 있는 동안 확정하지 않는다. 후보가 그 한 음절(또는 자음)이면 조합 중인 글자를 후보로 확정하므로 범위가 필요 없다. 범위를 지정한 편집을 버리는 앱(Figma)에서도 그대로 바뀐다. 선택 없이 닫으면 그 글자를 그대로 확정한다. 입력칸을 떠나 닫힌 경우에는 입력칸을 떠날 때의 확정에 맡긴다.
 
-그런 앱에서는 확정된 글자를 바꿀 수 없으므로 조합 중인 글자만 찾는다. 더 긴 단어는 조합 중인 글자를 확정한 뒤 자기 한글 부분만 바꾼다(`replacementRange` = 커서 앞 한글 길이). 앱이 커서 앞 글자를 알려 주면, 한 음절이든 단어든 그 글자가 후보의 한글과 같을 때만 바꾼다(`canReplace`). 입력기가 모르는 클릭으로 커서가 옮겨졌거나 문서가 NFD라 글자가 맞지 않으면 선택을 취소한다. 커서가 후보의 한글 길이보다 앞에 있어도 취소한다. 커서 앞 글자를 알려 주지 않는 앱(nil 또는 빈 문자열)에서는 확인 없이 바꾸고, 커서 위치를 알려 주지 않는 앱(`NSNotFound`, 비정상 값)에서는 커서 위치에 넣는다. 후보창을 연 뒤 클라이언트가 바뀌었어도 취소한다.
+그런 앱에서는 확정된 글자를 바꿀 수 없으므로 조합 중인 글자만 찾는다. 더 긴 단어는 조합 중인 글자를 확정한 뒤 자기 한글 부분만 바꾼다(`replacementRange` = 커서 앞 한글 길이). 앱이 커서 앞 글자를 알려 주면, 한 음절이든 단어든 그 글자가 후보의 한글과 같을 때만 바꾼다(`canReplace`). 입력기가 모르는 클릭으로 커서가 옮겨졌거나 문서가 NFD라 글자가 맞지 않으면 선택을 취소한다. 커서가 후보의 한글 길이보다 앞에 있어도 취소한다. 커서 앞 글자가 nil 또는 빈 문자열이면 교체를 취소하고, 커서 위치를 알려 주지 않는 앱(`NSNotFound`, 비정상 값)에서는 커서 위치에 넣는다. 후보창을 연 뒤 클라이언트가 바뀌었어도 취소한다.
 
 ### 후보창 (`HanjaCandidateWindow`)
 
@@ -241,27 +246,29 @@ Caps Lock, 입력 메뉴, 그리고 4단계 통보에 대한 응답이 모두 �
 
 ## 설정 창 (`SettingsWindowController`)
 
-SwiftUI, 460×700. 위에서부터 다음과 같다.
+SwiftUI, 720×560. 사이드바(`NavigationSplitView`)에서 다음 항목을 고른다.
 
-1. Caps Lock 입력 소스 전환 상태 카드(macOS 설정 열기)
-2. 키 설정
+1. 한/영 전환
+   - Caps Lock 입력 소스 전환 상태(macOS 설정 열기)
    - 한/영 전환키: Caps Lock 전환이 켜져 있으면 비활성
    - 전환 시점: 누르는 순간 / 단독으로 탭
+2. 한자
    - 한자 변환 켜기
    - 한자 입력키
-   - 두 키가 같을 때 경고, macOS 단축키를 가릴 때 경고
-3. 업데이트: 자동 확인, 지금 확인
-4. 시스템 옵션: 손쉬운 사용 권한, 입력 모니터링 권한, ABC 입력 소스 끄기
-5. 전환키 제외 앱: 목록, 추가, 삭제
+3. 제외 앱: 목록, 추가, 삭제
+4. 권한: 손쉬운 사용 권한, 입력 모니터링 권한, ABC 입력 소스 끄기
+5. 업데이트: 자동 확인, 지금 확인
 6. 실험적 기능: 윈도우식 직접 입력
+
+한/영 전환키와 한자 입력키를 같게 설정하면 바꾼 키를 이전 값으로 되돌리고 안내를 표시한다. macOS 단축키를 가릴 때는 경고를 표시한다.
 
 ## 업데이트
 
-`UpdateChecker`가 GitHub Releases API에서 가장 높은 정식 릴리스(초안·사전 릴리스 제외)를 찾아 버전을 비교한다. 마지막 성공 후 24시간이 지나야 다시 확인한다. 새 버전이 있으면 `UpdateNotifier`가 알림을 보내고, 누르면 릴리스 페이지를 연다. 알림 권한은 처음 보낼 때 요청한다.
+`UpdateChecker`가 GitHub Releases API에서 가장 높은 정식 릴리스(초안·사전 릴리스 제외)를 찾아 버전을 비교한다. 마지막 성공 후 24시간이 지나야 다시 확인한다. 새 버전이 있으면 `UpdateNotifier`가 알림을 보내고, 누르면 설정 창의 업데이트 패널을 연다. 알림 권한은 처음 보낼 때 요청한다.
 
 설정 창의 "업데이트 설치"는 패키지를 내려받아 서명을 확인한 뒤 관리자 권한으로 설치한다(`UpdateInstaller`). 암호 창을 띄우는 `do shell script … with administrator privileges`는 사용자가 답할 때까지 호출한 스레드를 붙잡으므로, 입력기 안에서 부르지 않고 자기 실행 파일을 `--authorize-update-install`로 다시 띄워 그 자식이 묻게 한다. 입력기는 자식의 종료를 비동기로 기다리므로 암호 창이 떠 있어도 키 입력은 계속 처리된다. 같은 실행 파일이라 암호 창은 PriType의 요청으로 보인다. 종료 코드 0은 설치 시작, 3은 취소, 1은 실패(이유는 표준 오류)다.
 
-누구든 PriType을 이 인자로 실행할 수 있으므로 자식은 호출한 쪽이 건넨 것을 믿지 않는다. 받는 것은 스테이징 디렉터리 하나뿐이고, 부모가 내려받아 둔 패키지·`update.json`·`update.json.sig`를 스스로 다시 검증한다. 릴리스 키의 서명, 실행 중인 버전보다 새 버전인지, 패키지의 크기와 SHA-256이 모두 맞아야 암호를 묻는다. 그래서 이 진입점으로 할 수 있는 최대치는 진짜 PriType 업데이트를 제안하는 것이다. root는 패키지를 자기만 쓸 수 있는 곳에 복사한 뒤 해시를 한 번 더 확인하므로, 검증 뒤에 파일을 바꿔치기해도 설치되지 않는다.
+누구든 PriType을 이 인자로 실행할 수 있으므로 자식은 호출한 쪽이 건넨 것을 믿지 않는다. 받는 것은 스테이징 디렉터리 하나뿐이고, 부모가 내려받아 둔 패키지·`update.json`·`update.json.sig`를 스스로 다시 검증한다. 릴리스 키의 서명과 패키지의 크기·SHA-256이 맞아야 암호를 묻는다. 매니페스트는 사전 릴리스 접미사가 없는 정식 릴리스여야 하며, 실행 중인 버전보다 새 버전이어야 한다. 실행 중인 빌드가 베타면 같은 버전 번호의 정식 릴리스도 허용한다. 그래서 이 진입점으로 할 수 있는 최대치는 진짜 PriType 업데이트를 제안하는 것이다. root는 패키지를 자기만 쓸 수 있는 곳에 복사한 뒤 해시를 한 번 더 확인하므로, 검증 뒤에 파일을 바꿔치기해도 설치되지 않는다.
 
 설치 결과는 root의 로그(`/private/var/log/pritype-update.log`)로 판단한다. root는 명령을 돌려주기 전에 로그를 비우고, 끝날 때 마지막 줄에 `status=N`을 쓴다. 그래서 `status=` 줄이 없으면 아직 설치 중이다. 설치를 시작한 프로세스는 이 로그를 1초마다 읽는다. `preinstall`은 설치 결과와 상관없이 그 프로세스를 끝내므로, 살아서 실패 상태를 읽었다면 `preinstall` 전에 실패한 것이다(복사, 해시 확인 등). 이때 설정 창에 오류를 표시하고 알림을 보낸다. 그 뒤의 실패는 다음 실행의 `reportPendingInstall`이 같은 판정으로 알리는데, `preinstall`이 번들을 지운 뒤 실패하면 다음 실행이 없어 아무도 알리지 못한다. 정식 채널은 실패 기록이 남아 있어도 실행 중인 버전이 설치하려던 버전과 같으면 설치된 것으로 본다(직접 설치한 경우). 같은 번호를 제안받는 베타만 기록을 우선한다. `preinstall`이 프로세스를 끝낸 직후 IMK가 구버전을 다시 띄우거나 `postinstall`이 새 버전을 띄우면 설치가 아직 끝나지 않았을 수 있으므로, `status=` 줄이 나올 때까지 판정을 미룬다. 암호 창은 입력기가 죽어도 남으므로, 시도 시각보다 오래된 로그나 없는 로그도 이번 결과로 읽지 않고 기다린다. 깨어 있는 시간으로 10분 동안 로그가 변하지 않으면 root가 사라진 것으로 본다. 알림 권한이 없어도 실패를 알 수 있도록, 실패한 버전은 설정 창을 다음에 열 때 한 번 표시한다. 암호 창과 root 설치를 진행하는 실행은 한 번에 하나뿐이다.
 
@@ -275,7 +282,7 @@ SwiftUI, 460×700. 위에서부터 다음과 같다.
 
 탭 스레드가 **자기 것으로 쓰는** 가변 상태는 모두 `Guarded`(`Guarded.swift`) 안에 있다. 재귀 잠금 하나를 감싼 상자이고, 그 여섯 타입이 `Sendable`을 검사받아 만족하게 해 주는 유일한 `@unchecked` 자리다.
 
-탭 스레드가 닿는 타입이 그 여섯뿐인 것은 아니다. `InputModeCoordinator`와 `HanjaCandidateWindow`도 탭 콜백에서 들어오고 둘 다 아직 `@unchecked Sendable`이다. 다만 탭이 건드리는 것은 각각 `pendingActions`와 `pageCandidatesState`, 즉 **자체 잠금이 걸린 대기열 하나씩뿐**이고, 나머지 필드는 `Thread.isMainThread` 분기 뒤 메인에서만 쓴다. 패키지에는 `@unchecked`가 아직 열둘 더 있고(main에서는 스물둘이었다), 그 나머지는 IMK가 메인에서만 부른다는 전제로 사는 타입들과 로그 큐다 — 별개 문제다. 상태를 여기에 넣은 타입은 다른 가변 저장 프로퍼티가 없으므로 `Sendable`을 **검사받아서** 만족한다 — 약속이 아니라 컴파일러가 확인한다. `OSAllocatedUnfairLock`이 검사받는 대안이지만 상태가 `CFMachPort`·`CFRunLoopSource`·`CFRunLoop`·`IOHIDManager`라 쓸 수 없다. 재귀인 이유는 탭 콜백이 이벤트 하나를 처리하는 도중 `stop()`을 부르기 때문이고, 상태를 구조체가 아니라 클래스로 두는 이유도 같다(재진입한 `withLock`이 같은 객체를 준다).
+탭 스레드가 닿는 타입이 그 여섯뿐인 것은 아니다. `InputModeCoordinator`와 `HanjaCandidateWindow`도 탭 콜백에서 들어오고 둘 다 아직 `@unchecked Sendable`이다. 탭은 자체 잠금이 걸린 `InputModeCoordinator.pendingActions`, `lastPassedKeyTime`, `passedKeys`와 `HanjaCandidateWindow.pageCandidatesState`에 접근한다. 나머지 필드는 메인에서만 쓴다. 패키지에는 `@unchecked`가 아직 열둘 더 있고(main에서는 스물둘이었다), 그 나머지는 IMK가 메인에서만 부른다는 전제로 사는 타입들과 로그 큐다 — 별개 문제다. 상태를 여기에 넣은 타입은 다른 가변 저장 프로퍼티가 없으므로 `Sendable`을 **검사받아서** 만족한다 — 약속이 아니라 컴파일러가 확인한다. `OSAllocatedUnfairLock`이 검사받는 대안이지만 상태가 `CFMachPort`·`CFRunLoopSource`·`CFRunLoop`·`IOHIDManager`라 쓸 수 없다. 재귀인 이유는 탭 콜백이 이벤트 하나를 처리하는 도중 `stop()`을 부르기 때문이고, 상태를 구조체가 아니라 클래스로 두는 이유도 같다(재진입한 `withLock`이 같은 객체를 준다).
 
 | 잠금 | 보호 대상 |
 |---|---|
@@ -286,11 +293,13 @@ SwiftUI, 460×700. 위에서부터 다음과 같다.
 | `PolledPreference.state` | 다른 프로세스가 쓰는 설정의 캐시: Caps Lock 입력 소스 전환, 더블스페이스 마침표, 직접 입력 실험. 1초에 한 번까지만 다시 읽는다 |
 | `ToggleExclusionPolicy.state` | 앞에 있는 앱, 포커스 소유자, 제외 목록, 작업공간 옵저버. `NSWorkspace` 등록·해제는 잠금 밖에서 한다 |
 | `PreferencesDomain.resolved` | 이 프로세스가 읽는 설정 도메인 |
-| `InputModeCoordinator.pendingActions` | 탭 스레드가 기록한 전환·한자 동작 대기열 |
-| `HanjaManager.condition` | 사전 로딩 상태. 미리 매핑만 기다리고 검색은 기다리지 않는다. 매핑된 사전 자체는 읽기 전용이다 |
+| `InputModeCoordinator.pendingActions` | 탭 스레드가 기록한 전환·한자·단축키 확정 동작 대기열 |
+| `InputModeCoordinator.lastPassedKeyTime` | 탭이 기록한 키 중 가장 최근 누름 시각 |
+| `InputModeCoordinator.passedKeys` | 탭이 넘긴 키 중 아직 IMK에 도착하지 않은 키와 누름 시각 |
+| `HanjaManager.condition` | 사전 로딩 상태. 검색은 다른 스레드의 매핑을 최대 0.2초 기다린다. 매핑된 사전 자체는 읽기 전용이다 |
 | `HanjaCandidateWindow.pageCandidatesState` | 탭이 읽는, 현재 쪽의 후보 수(0이면 창이 닫힘) |
 
-**잠금 순서.** 탭 콜백은 이벤트 하나를 처리하는 동안 자기 잠금을 계속 쥐고 있고, 그 안에서 다른 잠금 여섯 개를 잡는다.
+**잠금 순서.** 탭 콜백은 이벤트 하나를 처리하는 동안 자기 잠금을 계속 쥐고 있고, 그 안에서 다음 잠금을 잡는다.
 
 | 잠금 | 언제 |
 |---|---|
@@ -298,7 +307,9 @@ SwiftUI, 460×700. 위에서부터 다음과 같다.
 | `PolledPreference.state` | 키마다 — Caps Lock 입력 소스 전환 |
 | `ToggleExclusionPolicy.state` | 키마다 — 키를 받는 앱이 제외 대상인지 |
 | `HanjaCandidateWindow.pageCandidatesState` | 후보창이 떠 있을 때 |
-| `InputModeCoordinator.pendingActions` | 전환키·한자키를 넘길 때 |
+| `InputModeCoordinator.pendingActions` | 전환·한자·단축키 확정 동작을 넘길 때 |
+| `InputModeCoordinator.lastPassedKeyTime` | ⌘ 플래그 없이 통과시킨 keyDown을 기록하거나, 동작을 넘기며 앞선 키의 누름 시각을 읽을 때 |
+| `InputModeCoordinator.passedKeys` | ⌘ 플래그 없이 통과시킨 keyDown을 기록할 때 |
 | `IOKitManager.state` · `EventTapThread.state` | 탭을 시작·정지·재시작할 때 |
 
 `startAndWait`는 탭 스레드의 런루프가 소스를 받을 때까지 최대 2초 세마포어를 기다리는데, 그것도 이 잠금을 쥔 채다(`start()` 경로, 메인).
@@ -318,7 +329,7 @@ SwiftUI, 460×700. 위에서부터 다음과 같다.
 | `PriTypeIMKHarness` | 라이브러리 | 실제 `PriTypeInputController`를 가짜 입력창(`FakeTextClient`)에 연결해 키를 흘려 넣는 통합 테스트 도구. 한자 후보창은 `FakeCandidatePresenter`가 대신해 후보를 기록하고 선택·클릭을 흉내 낸다. `Dubeolsik`은 한글 문장을 두벌식 키로 바꾼다 |
 | `PriTypeHanjaCompiler` | 실행 파일 | `hanja.txt` → `hanja.dat` 컴파일 |
 | `PriTypeBenchmark` | 실행 파일 | 한자 사전·검색, 자모 검색, 동시성, 좌표 검증, 타이핑 경로 지연 측정([BENCHMARK.md](BENCHMARK.md)) |
-| `PriTypeDeviceCheck` | 라이브러리 | 설치본을 실제 머신에 대고 검증하는 검사들과, 그 결과·종료 상태를 정하는 규칙 |
+| `PriTypeDeviceCheck` | 라이브러리 | 설치본을 실제 머신에 대고 검증하는 검사들과, 그 결과·종료 상태를 정하는 규칙. `accessibility`, `input-monitoring`, `event-tap`, `hid-open`은 검사를 실행하는 바이너리의 권한(보통 터미널에 부여된 권한)으로 동작한다 |
 | `PriTypeDeviceCheckCLI` | 실행 파일 | 위를 실행하는 `pritype-device-check`([Docs/DeviceVerification.md](Docs/DeviceVerification.md)) |
 | `PriTypeCoreTests` | 테스트 | 유닛·통합 테스트 |
 
@@ -329,15 +340,18 @@ SwiftUI, 460×700. 위에서부터 다음과 같다.
 | `PriTypeInputController` | `IMKInputController` 서브클래스. IMK 수명 주기, 세션 관리, 모드 전환 처리, 시스템 모드 수신, IMK 메뉴 |
 | `InputSession` | 세션 하나의 클라이언트, 컨텍스트, 전달 어댑터, 중복 키 상태, 포커스 상실 감시. 조합 종료 단일 경로 |
 | `TextDelivery` | 전달 방식 결정과 어댑터 3종, 조합 밑줄 속성 |
-| `DirectInsertionPlanner` | 직접 삽입의 교체 범위 계산과 검증, 짧은 간격의 중복 키 판정 |
+| `DirectInsertionPlanner` | 직접 삽입의 커서 위치 상한과 선택 영역·조합 중인 실제 텍스트의 범위 검증. `KeyEventDedup`은 자동 반복이 아닌 keyDown의 타임스탬프와 키 정보가 직전과 같을 때 중복으로 본다 |
+| `DuplicateKeyProbe` | 호스트의 keyDown 전달이 중복 판정 조건과 맞는지 진단하는 프로브 |
 | `ClientContextDetector` | 클라이언트 분석(`ClientContext`). 활성화 때는 번들 ID만 묻는 가벼운 분석, 포커스 변경·클릭 뒤 첫 키에서 다시 분석한다. 첫 키의 분석은 답을 쓰는 질문만 한다: 번들 ID는 세션이 이미 알면 다시 묻지 않고, `validAttributesForMarkedText`는 Finder이거나 전역 Secure Input 경고가 켜져 있을 때만 묻는다(그 밖에는 쓰이지 않는다). 묻지 않은 문맥에서 나중에 경고가 켜지면(입력칸 이동 없이 켜지는 보안 키보드 입력 등) 그 키에서 한 번 다시 분석한다(`capabilityProbed`). 그래서 보통의 첫 키는 호스트에 추가 동기 호출을 하지 않는다. 앱별 호환 정책(`ClientCompatibilityPolicy`) |
 | `SecureInputPolicy` | Secure Input 통과 판정 |
+| `GlobalSecureInputReporting` | 전역 Secure Input 상태를 텍스트 클라이언트가 직접 제공하는 프로토콜 |
 | `HangulComposer` | 한글 조합, 특수 키, 로컬 입력 버퍼, 한자 검색과 교체. `inputMode`가 한/영 상태의 유일한 원본이다 |
 | `HangulComposerTypes` | `HangulComposerDelegate` 프로토콜, `InputMode` |
 | `DubeolsikEngine` | 표준 두벌식 조합 자동자 |
 | `CompositionHelpers` | 호스트가 가진 분해형(NFD) 음절 판별(백스페이스 재조합용) |
 | `TextConvenienceHandler` | 한글 조합 중 더블스페이스 마침표 |
 | `KeyCode` | 키 코드 상수, `QwertyKeyMap`(글자 키 위치 → QWERTY 글자, 숫자·문장부호 키 → US 문자), `LatinLayoutObserver`(글자 키에 문장부호를 둔 배열 감지) |
+| `LatinLayoutProbe` | 라틴 배열의 글자 키에 배치된 비글자 문자를 입력 전에 확인하고, 배열 변경을 감시한다 |
 | `InputModeCoordinator` | 전환·한자 동작의 키 순서 대기열, `SystemModeEchoFilter`, `DeferredInputMode` |
 | `RightCommandSuppressor` | CGEventTap 키 모니터, `EventTapThread` |
 | `IOKitManager` | IOHIDManager 대체 키 모니터, 손쉬운 사용·입력 모니터링 권한 확인 |
@@ -352,14 +366,20 @@ SwiftUI, 460×700. 위에서부터 다음과 같다.
 | `HanjaCandidateWindow` | 한자 후보창, 키 처리와 이벤트 탭 라우팅, 배치 |
 | `CursorRectResolver` | 후보창 좌표 전략과 유효성 검증 |
 | `InputSourceManager` | TIS 조회, PriType 모드 선택, ABC 끄기 |
+| `DistributedNotificationObserver` | PriType이 비활성 상태여도 분산 알림을 즉시 받아 메인 큐에서 처리한다 |
 | `ABCLayoutStatusProbe`, `ABCRemovalVerification` | ABC 끄기 결과를 새 프로세스로 확인 |
 | `ConfigurationManager` | 사용자 설정(`UserDefaults`), 키 바인딩 이관, macOS 설정 읽기(`PolledPreference`). `ConfigurationProviding`으로 테스트에서 대체 가능 |
+| `PreferencesDomain` | 이 프로세스에서 읽을 앱 설정 도메인을 정한다 |
 | `SettingsWindowController` | 설정 창 |
 | `UpdateChecker`, `UpdateNotifier`, `ReleaseChannel` | 업데이트 확인, 알림, 정식·베타 채널 판정 |
+| `UpdateInstaller` | 릴리스 패키지를 내려받아 검증하고 관리자 권한으로 설치한다 |
+| `UpdateSignature` | 서명된 매니페스트로 내려받은 패키지가 릴리스에서 빌드한 패키지인지 검증한다 |
 | `AboutInfo` | 버전 정보, 정보 창 |
 | `L10n` | 한국어·영어 문자열 |
 | `PriTypeConfig` | 상수: Finder 바탕화면 판정 50pt, 설정 창 크기, 더블스페이스 0.45초, 디버그 로그 경로 |
-| `DebugLogger` | 디버그 빌드: `~/Library/Logs/PriType/pritype_debug.log`(5MB에서 교체). 민감한 내용은 가린다. 컨트롤러마다 처음 200개 키 입력의 키 코드를 기록하므로, 실기기 테스트 뒤에는 로그를 지운다. 릴리스 빌드: 빈 함수 |
+| `Guarded` | 잠금으로 가변 상태를 보호하고 이를 컴파일러가 확인할 수 있게 한다 |
+| `Signposts` | 키 입력 경로와 한자 검색의 구간을 Instruments에 기록한다 |
+| `DebugLogger` | 디버그 빌드: `~/Library/Logs/PriType/pritype_debug.log`(5MB에서 교체). 민감한 내용은 가린다. 컨트롤러마다 처음 200개 키 입력의 키 코드와 수정키는 `logSensitive`를 거치며, `PRITYPE_UNREDACT_SENSITIVE_LOGS`를 정의해 빌드했을 때만 가림 없이 기록한다. 실기기 테스트 뒤에는 로그를 지운다. 릴리스 빌드: 빈 함수 |
 
 ## 테스트
 
@@ -386,11 +406,11 @@ Swift Testing 기반, 622개 테스트와 85개 Suite(2026-09-27 기준). Comman
 |---|---|
 | `install.sh` | 릴리스 빌드, 앱 번들 조립, 서명(지정한 인증서 → `PriType Release` → Apple Development → 자체 서명 `PriTypeDev` → ad-hoc), `~/Library/Input Methods`에 설치 |
 | `build_release.sh` | 릴리스 빌드, 서명(`APP_SIGN_IDENTITY`, 기본 ad-hoc), `/Library/Input Methods`에 설치하는 pkg 생성. Developer ID 인증서와 `KEYCHAIN_PROFILE`을 주면 pkg 서명과 공증까지 한다. 결과는 `PriTypeV2_Release.pkg` |
-| `build_debug.sh` | 같은 흐름의 디버그 빌드 pkg |
+| `build_debug.sh` | 디버그 빌드 pkg를 만든다. Developer ID Application과 Installer 인증서가 필요하며, 항상 `PriTypeNotary` 프로필로 공증한다 |
 | `distribute.sh` | 서명한 앱을 zip으로 묶고 선택적으로 공증 |
 | `Packaging/scripts/` | pkg의 `preinstall`(이전 버전 제거), `postinstall`(입력 관련 프로세스 재시작, 새 설치면 입력 소스 설정 열기) |
 
-CI(`.github/workflows/ci.yml`)는 push와 PR마다 빌드, `swift test`, SwiftLint(`--strict`)를 돌린다. `release.yml`은 `v*` 태그에서 태그와 Info.plist 버전·채널이 맞는지 확인하고, GitHub의 `xcode-27` VM(Xcode 27, macOS 27 SDK)에서 테스트를 돌린 뒤 `build_release.sh`로 pkg를 만들어 GitHub 릴리스에 올린다. `-`가 붙은 태그는 pre-release로 올라가 업데이트 확인에서 빠진다.
+CI(`.github/workflows/ci.yml`)는 push와 PR마다 빌드, `swift test`, SwiftLint(`--strict`)를 돌린다. `release.yml`은 `v*` 태그에서 태그와 Info.plist 버전·채널이 맞는지 확인하고, GitHub의 `xcode-27` VM(Xcode 27, macOS 27 SDK)에서 테스트를 돌린 뒤 `build_release.sh`로 pkg를 만들어 GitHub 릴리스에 올린다. `-`가 붙은 태그는 pre-release로 올라가 업데이트 확인에서 빠진다. `workflow_dispatch`로도 수동 실행할 수 있으며, 이때는 빌드와 패키징을 하고 릴리스는 게시하지 않는다.
 
 ## 디렉터리 구조
 
@@ -411,11 +431,14 @@ PriType-Swift/
 ├── Tests/PriTypeCoreTests/
 ├── Tools/
 │   ├── hanja/hanja.txt          # 한자 사전 원본 (libhangul, BSD)
-│   └── generate_assets.swift, ime-attr-probe/
+│   ├── generate_assets.swift, ime-attr-probe/
+│   └── sign_update.swift, stamp_sdk_version.sh, compile_app_icon.sh
 ├── Resources/                   # 앱 번들 리소스 (InfoPlist.strings)
 ├── Packaging/scripts/           # pkg 설치 스크립트
-├── Docs/                        # 설계 계획과 리뷰 기록
-├── Info.plist, PriType.entitlements
+├── Docs/                        # 실기기 검증, 결정 이력, 직접 입력 타당성, 릴리스 러너 보안
+│   ├── DeviceVerification.md, History.md
+│   └── KoreanWindowsInputFeasibility.md, ReleaseRunnerSecurity.md
+├── Info.plist
 ├── install.sh, build_release.sh, build_debug.sh, distribute.sh
 └── Package.swift
 ```

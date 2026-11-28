@@ -50,6 +50,8 @@ swift run pritype-device-check --interactive
 | `physical-toggle-tap` | 사람이 누른 전환키가 탭에 도달하는가 (대화형) |
 | `physical-toggle-hid` | 사람이 누른 전환키가 대체 경로에 도달하는가 (대화형) |
 
+`accessibility`, `input-monitoring`, `event-tap`, `hid-open`은 검사를 실행하는 바이너리의 권한을 확인한다. 터미널에서 실행하면 보통 그 터미널에 부여된 권한이 적용된다. 설치된 PriTypeV2의 권한은 이 검사로 확인할 수 없다.
+
 ### `preferences-domain`이 첫 번째인 이유
 
 명령줄 바이너리에는 번들 식별자가 없어서 자기 `UserDefaults.standard`는 PriType이 키를 하나도 쓴 적 없는 빈 도메인이다. 그대로 두면 설정에 의존하는 모든 검사가 **내장 기본값**을 검증하면서 사용자의 설치본을 보고하게 된다 — F13을 전환키로 쓰는 사람에게 "우측 Command를 누르세요"라고 안내하고, 그 사람이 시키는 대로 누르면 통과한다. 그래서 이 질문을 제일 먼저, 소리 내어 한다.
