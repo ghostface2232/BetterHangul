@@ -1,5 +1,6 @@
 # PriType
 
+<p align="center"><img width="256" alt="PriType-icon" src="https://github.com/user-attachments/assets/55f6d84e-5bbf-478b-8106-9c8359256ef7" />
 <p align="center">
   <strong>macOS 기본 입력 흐름에 맞춘 빠른 한글 입력기</strong><br>
   한글은 PriType이 조합하고, 영어는 ABC 자판 그대로. 전환은 빠르게, 조합은 가볍게.
