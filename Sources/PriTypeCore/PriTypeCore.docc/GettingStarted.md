@@ -4,7 +4,7 @@ PriTypeCore를 사용하여 한글 입력을 처리하는 방법을 알아봅니
 
 ## Overview
 
-PriTypeCore는 InputMethodKit 기반 입력기의 핵심 로직을 제공합니다. 
+PriTypeCore는 InputMethodKit 기반 입력기의 핵심 로직을 제공합니다.
 ``HangulComposer``가 모든 키 이벤트를 처리하고, ``HangulComposerDelegate``를 통해 결과를 전달합니다.
 
 ## Basic Usage
@@ -61,7 +61,7 @@ func handle(_ event: NSEvent) -> Bool {
 
 ## Mode Switching
 
-제품의 한영 전환은 ``InputModeCoordinator``와 ``PriTypeInputController``가 조율합니다. ``HangulComposer``는 선택된 mode를 적용하고 조합 상태를 관리하는 역할만 맡습니다.
+한/영 전환은 ``InputModeCoordinator``와 ``PriTypeInputController``가 조율합니다. ``HangulComposer``는 선택된 입력 모드를 적용하고 조합 상태를 관리하는 역할만 맡습니다.
 
 ```swift
 composer.setInputMode(.english)

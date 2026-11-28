@@ -1,6 +1,6 @@
 # Contributing to PriType-Swift
 
-Thank you for your interest in contributing to PriType-Swift! This document provides guidelines for contributing to the project.
+Guidelines for contributing to PriType-Swift.
 
 ## Development Setup
 
@@ -37,13 +37,13 @@ swift test
 
 1. **Fork** the repository and create your branch from `main`
 2. **Test** your changes with `swift test`
-3. **Update** documentation if you're changing public APIs
+3. **Update** documentation when changing public APIs
 4. **Record** notable release changes in CHANGELOG.md under dated version headings
 5. **Submit** your PR with a clear description
 
 ## Reporting Issues
 
-Please include:
+Include:
 - macOS version
 - Steps to reproduce
 - Expected vs actual behavior
