@@ -95,7 +95,7 @@
 "exclusions.empty" = "No excluded apps";
 
 /* System Shortcut Conflicts */
-"shortcut.conflictWarning" = "This overlaps with the macOS shortcut “%@”. PriType gets it first, so consider changing that shortcut in System Settings.";
+"shortcut.conflictWarning" = "This overlaps with the macOS shortcut “%@”. PriType receives the key first, so consider changing that shortcut in System Settings.";
 "shortcut.previousInputSource" = "Select the previous input source";
 "shortcut.nextInputSource" = "Select the next input source";
 "shortcut.spotlight" = "Spotlight search";

@@ -29,7 +29,7 @@ swift test
 - Document all public APIs with DocC-style comments
 
 ### Formatting
-- Configure SwiftLint: `.swiftlint.yml` is included
+- Use SwiftLint with the included `.swiftlint.yml` configuration
 - CI runs SwiftLint with `--strict` and the `line_length` rule disabled
 - Use 4-space indentation
 
