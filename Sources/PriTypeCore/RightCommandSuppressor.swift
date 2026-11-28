@@ -251,13 +251,13 @@ public final class RightCommandSuppressor: Sendable {
         }
         state.tapThread = thread
 
-        // The hand-over from IOKit, at the last moment and not before: the
-        // fallback keeps watching the keys until the tap is ready to, so a press
-        // in between is seen by exactly one of them — never by neither (a gap
-        // while the tap was being prepared) nor by both (a double toggle). The
-        // close is a blocking IPC to hidd, and it runs under this lock; that is
-        // safe only because the tap is still disabled, so no keystroke is
-        // waiting on this lock yet.
+        // The hand-over from IOKit, at the last moment and not before, so that
+        // no press is ever seen by both (a double toggle). One can be seen by
+        // neither: HID values are delivered on the main run loop, which this
+        // call holds, and whatever is queued when the fallback stops is dropped
+        // — a few milliseconds, once per retry. The close is a blocking IPC to
+        // hidd, and it runs under this lock; that is safe only because the tap
+        // is still disabled, so no keystroke is waiting on this lock yet.
         IOKitManager.shared.stop()
         CGEvent.tapEnable(tap: tap, enable: true)
         

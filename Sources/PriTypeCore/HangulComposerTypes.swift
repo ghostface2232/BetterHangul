@@ -8,6 +8,7 @@ import Foundation
 /// insert finalized text or update the in-progress composition (marked text).
 ///
 /// ## Example Implementation
+/// The two core callbacks; a conforming type implements the rest below too.
 /// ```swift
 /// class MyDelegate: HangulComposerDelegate {
 ///     func insertText(_ text: String) {
@@ -16,6 +17,7 @@ import Foundation
 ///     func setMarkedText(_ text: String) {
 ///         textView.setMarkedText(text)
 ///     }
+///     // …
 /// }
 /// ```
 public protocol HangulComposerDelegate: AnyObject {

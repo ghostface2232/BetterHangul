@@ -32,7 +32,7 @@ struct ConfigurationManagerTests {
         #expect(binding.keyCode == 54)
         #expect(binding.modifiers == 0)
         #expect(binding.isModifierOnly)
-        #expect(binding.displayName == "우측 Command")
+        #expect(binding.displayName == L10n.keyName.rightCommand)
     }
     
     @Test("Default hanja key binding is Right Option")
@@ -41,7 +41,7 @@ struct ConfigurationManagerTests {
         #expect(binding.keyCode == 61)
         #expect(binding.modifiers == 0)
         #expect(binding.isModifierOnly)
-        #expect(binding.displayName == "우측 Option")
+        #expect(binding.displayName == L10n.keyName.rightOption)
     }
     
     @Test("KeyBinding Codable round-trip")
@@ -50,14 +50,15 @@ struct ConfigurationManagerTests {
         let data = try JSONEncoder().encode(original)
         let decoded = try JSONDecoder().decode(KeyBinding.self, from: data)
         #expect(original == decoded)
+        #expect(decoded.displayName == original.displayName, "equality no longer covers the stored name")
     }
     
     @Test("KeyBinding displayName generation for modifier-only keys")
     func keyBindingDisplayNameModifierOnly() {
-        #expect(KeyBinding.generateDisplayName(keyCode: 54, modifiers: 0) == "우측 Command")
-        #expect(KeyBinding.generateDisplayName(keyCode: 61, modifiers: 0) == "우측 Option")
-        #expect(KeyBinding.generateDisplayName(keyCode: 62, modifiers: 0) == "우측 Control")
-        #expect(KeyBinding.generateDisplayName(keyCode: 59, modifiers: 0) == "좌측 Control")
+        #expect(KeyBinding.generateDisplayName(keyCode: 54, modifiers: 0) == L10n.keyName.rightCommand)
+        #expect(KeyBinding.generateDisplayName(keyCode: 61, modifiers: 0) == L10n.keyName.rightOption)
+        #expect(KeyBinding.generateDisplayName(keyCode: 62, modifiers: 0) == L10n.keyName.rightControl)
+        #expect(KeyBinding.generateDisplayName(keyCode: 59, modifiers: 0) == L10n.keyName.leftControl)
         #expect(KeyBinding.generateDisplayName(keyCode: 57, modifiers: 0) == "Caps Lock")
     }
     
@@ -322,7 +323,8 @@ struct SystemShortcutConflictTests {
             | 0x0100                                   // maskNonCoalesced
             | CGEventFlags.maskAlphaShift.rawValue     // latched Caps Lock
         var recorder = KeyRecordingState()
-        let shortcut = try #require(recorder.consume(keyCode: 49, flags: dirty, isModifierChange: false))
+        let consumed = recorder.consume(keyCode: 49, flags: dirty, isModifierChange: false)
+        let shortcut = try #require(consumed)
         let recorded = KeyBinding(keyCode: shortcut.keyCode, modifiers: shortcut.modifiers,
                                   displayName: "Control + Space")
         #expect(recorded.systemShortcutConflict?.nameKey == "shortcut.previousInputSource")

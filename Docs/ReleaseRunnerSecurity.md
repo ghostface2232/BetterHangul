@@ -28,4 +28,5 @@ ad-hoc 서명의 designated requirement는 바이너리 해시(`cdhash`)라서 �
 
 - release job이 GitHub-hosted `xcode-27`로 표시되는지 확인한다.
 - job 로그의 `designated =>` 줄이 의도한 서명(ad-hoc이면 `cdhash`, 인증서면 `certificate root`)인지 확인한다.
-- 시크릿을 넣었다면 Cleanup 단계가 임시 키체인을 지웠는지 확인한다.
+- 시크릿을 넣었다면 `Remove signing certificate` 단계가 빌드 직후 임시 키체인을 지웠는지 확인한다. 서명은 `build_release.sh`에서 끝나므로, 릴리스 쓰기 권한 토큰을 받는 서드파티 액션(`softprops/action-gh-release`, 커밋 SHA로 고정)이 실행될 때는 인증서가 남아 있지 않다. 마지막 Cleanup 단계는 중간에 실패한 실행을 위한 것이다.
+- 릴리스 액션을 올릴 때는 태그가 아니라 새 버전의 커밋 SHA로 바꾼다. 움직이는 태그를 쓰면 그 태그를 옮긴 쪽이 이 job의 쓰기 권한으로 실행된다.
