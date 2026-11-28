@@ -6,6 +6,14 @@ import Foundation
 
 @Suite("UpdateChecker")
 struct UpdateCheckerTests {
+
+    @Test("Automatic checks only skip when the last check was within the preceding 24 hours")
+    func automaticCheckThrottle() {
+        #expect(!UpdateChecker.shouldSkipAutomaticCheck(elapsed: -1))
+        #expect(UpdateChecker.shouldSkipAutomaticCheck(elapsed: 0))
+        #expect(UpdateChecker.shouldSkipAutomaticCheck(elapsed: 24 * 60 * 60 - 1))
+        #expect(!UpdateChecker.shouldSkipAutomaticCheck(elapsed: 24 * 60 * 60))
+    }
     
     @Test("A beta is offered the stable release of its own version, a stable build is not")
     func betaIsOfferedItsStableRelease() {

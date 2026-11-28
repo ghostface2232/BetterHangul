@@ -45,6 +45,8 @@ public enum UpdateSignature {
         case badSignature
         /// The manifest is not the JSON this app understands.
         case malformedManifest
+        /// In-app updates require an unsuffixed stable release.
+        case nonStableManifest(version: String)
         /// The manifest describes a different release than the one being installed.
         case versionMismatch(manifest: String, expected: String)
         /// The downloaded package is not the one the manifest describes.
@@ -103,6 +105,10 @@ public enum UpdateSignature {
         packageSize: Int,
         systemVersion: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion
     ) throws {
+        guard manifest.version.rangeOfCharacter(from: CharacterSet(charactersIn: "-+")) == nil,
+              ReleaseChannel.detect(tagName: manifest.version, name: nil, prerelease: false) == .stable else {
+            throw Failure.nonStableManifest(version: manifest.version)
+        }
         let manifestVersion = UpdateChecker.normalizeVersion(manifest.version)
         let expected = UpdateChecker.normalizeVersion(expectedVersion)
         guard manifestVersion == expected else {

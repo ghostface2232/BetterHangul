@@ -152,7 +152,7 @@ public final class UpdateInstaller: @unchecked Sendable {
         }
         guard !hasPrivilegedRun else { throw Failure.alreadyInstalling }
 
-        let staging = try stagingDirectory(for: update.version)
+        let staging = try Self.stagingDirectory(for: update.version, under: Self.updatesDirectory)
         let packageURL = staging.appendingPathComponent(Self.packageFileName)
 
         progress(.downloading(fraction: nil))
@@ -499,18 +499,24 @@ public final class UpdateInstaller: @unchecked Sendable {
         configuration.timeoutIntervalForRequest = 15
         configuration.timeoutIntervalForResource = 30
         let session = URLSession(configuration: configuration)
-        defer { session.finishTasksAndInvalidate() }
+        defer { session.invalidateAndCancel() }
 
         do {
-            let (data, response) = try await session.data(from: url)
+            let (bytes, response) = try await session.bytes(from: url)
             guard let http = response as? HTTPURLResponse else {
                 throw Failure.download("invalid response")
             }
             guard http.statusCode == 200 else {
                 throw Failure.download("HTTP \(http.statusCode)")
             }
-            guard data.count <= Self.maximumMetadataSize else {
-                throw Failure.download("\(url.lastPathComponent) is implausibly large")
+            let sizeFailure = Failure.download("\(url.lastPathComponent) is implausibly large")
+            guard response.expectedContentLength <= Int64(Self.maximumMetadataSize) else {
+                throw sizeFailure
+            }
+            var data = Data()
+            for try await byte in bytes {
+                guard data.count < Self.maximumMetadataSize else { throw sizeFailure }
+                data.append(byte)
             }
             return data
         } catch let failure as Failure {
@@ -526,8 +532,12 @@ public final class UpdateInstaller: @unchecked Sendable {
     ///
     /// Per version so a half-finished download of an older release is never
     /// mistaken for this one's package.
-    private func stagingDirectory(for version: String) throws -> URL {
-        let directory = try Self.updatesDirectory().appendingPathComponent(version, isDirectory: true)
+    static func stagingDirectory(for version: String, under updatesDirectory: () throws -> URL) throws -> URL {
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_+")
+        guard !version.isEmpty, !version.hasPrefix("."), version.unicodeScalars.allSatisfy(allowed.contains) else {
+            throw Failure.download("invalid update version for staging")
+        }
+        let directory = try updatesDirectory().appendingPathComponent(version, isDirectory: true)
         try? FileManager.default.removeItem(at: directory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
@@ -583,6 +593,7 @@ public final class UpdateInstaller: @unchecked Sendable {
     static func awaitInstallOutcome(
         pending: String,
         runningVersion: String,
+        channel: ReleaseChannel = AboutInfo.releaseChannel,
         readLog: @Sendable () -> InstallLogState = { readInstallLog() },
         sleep: @Sendable () async -> Void = { try? await Task.sleep(for: installWatchInterval) },
         now: @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
@@ -591,13 +602,13 @@ public final class UpdateInstaller: @unchecked Sendable {
         var lastChange = now()
         while true {
             let log = readLog()
-            let outcome = installOutcome(pending: pending, runningVersion: runningVersion, log: log)
+            let outcome = installOutcome(pending: pending, runningVersion: runningVersion, log: log, channel: channel)
             guard outcome == .undecided else { return outcome }
             if log != lastLog {
                 lastLog = log
                 lastChange = now()
             } else if now() - lastChange >= installDeadline {
-                return installLanded(pending: pending, runningVersion: runningVersion) ? .landed : .incomplete
+                return installOutcome(pending: pending, runningVersion: runningVersion, log: .absent, channel: channel)
             }
             await sleep()
         }
@@ -616,17 +627,17 @@ public final class UpdateInstaller: @unchecked Sendable {
     ) -> InstallOutcome {
         // Installed by hand in the meantime: the log is about something else.
         if UpdateChecker.isNewer(runningVersion, than: pending) { return .landed }
-        let landed = installLanded(pending: pending, runningVersion: runningVersion)
         switch log {
-        case .finished(let status) where status != 0:
-            // A beta is offered the release of its own number, so for it a matching
-            // version says nothing. For anyone else it says the bundle was replaced.
-            return landed && channel != .beta ? .landed : .incomplete
         case .running:
             return .undecided
+        case .finished(status: 0):
+            break
         case .absent, .finished:
-            return landed ? .landed : .incomplete
+            // A beta is offered the release of its own number, so for it a matching
+            // version says nothing. For anyone else it says the bundle was replaced.
+            guard channel != .beta else { return .incomplete }
         }
+        return installLanded(pending: pending, runningVersion: runningVersion) ? .landed : .incomplete
     }
 
     /// Tells the user how the install went and ends the attempt.
@@ -730,13 +741,14 @@ public final class UpdateInstaller: @unchecked Sendable {
 /// `URLSession`'s async `download(for:)` reports no progress, and iterating
 /// `bytes(for:)` a byte at a time is far slower than the network for a package
 /// this size, so this uses the delegate API directly.
-private final class PackageDownload: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+final class PackageDownload: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private let destination: URL
     private let maximumSize: Int
     private let onProgress: @Sendable (Double?) -> Void
 
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Void, any Error>?
+    private var completedResult: Result<Void, any Error>?
     private var moveFailure: (any Error)?
 
     init(
@@ -754,12 +766,17 @@ private final class PackageDownload: NSObject, URLSessionDownloadDelegate, @unch
         configuration.timeoutIntervalForRequest = 30
         configuration.timeoutIntervalForResource = 600
         let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
+        defer { session.invalidateAndCancel() }
 
         let task = session.downloadTask(with: url)
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
                 lock.lock()
+                if let completedResult {
+                    lock.unlock()
+                    continuation.resume(with: completedResult)
+                    return
+                }
                 self.continuation = continuation
                 lock.unlock()
                 task.resume()
@@ -773,6 +790,7 @@ private final class PackageDownload: NSObject, URLSessionDownloadDelegate, @unch
         lock.lock()
         let continuation = self.continuation
         self.continuation = nil
+        if continuation == nil { completedResult = result }
         lock.unlock()
         continuation?.resume(with: result)
     }

@@ -7,7 +7,7 @@ import Foundation
 ///
 /// ## Usage
 /// ```swift
-/// if let update = await UpdateChecker.shared.checkForUpdates() {
+/// if case .updateAvailable(let update) = await UpdateChecker.shared.checkForUpdates() {
 ///     print("New version available: \(update.version)")
 /// }
 /// ```
@@ -129,7 +129,7 @@ public final class UpdateChecker: @unchecked Sendable {
     private let apiURL = "https://api.github.com/repos/\(AboutInfo.repository)/releases?per_page=100"
     
     /// Minimum interval between automatic checks (24 hours)
-    private let checkInterval: TimeInterval = 24 * 60 * 60
+    private static let checkInterval: TimeInterval = 24 * 60 * 60
     
     // MARK: - Private Properties
     
@@ -156,13 +156,17 @@ public final class UpdateChecker: @unchecked Sendable {
         // on the next app launch (no throttle applied to failures).
         if let lastCheck = ConfigurationManager.shared.lastUpdateCheck {
             let elapsed = Date().timeIntervalSince(lastCheck)
-            if elapsed < checkInterval {
+            if Self.shouldSkipAutomaticCheck(elapsed: elapsed) {
                 DebugLogger.log("UpdateChecker: Skipping (last check \(Int(elapsed))s ago)")
                 return .skipped
             }
         }
         
         return await checkForUpdates()
+    }
+
+    static func shouldSkipAutomaticCheck(elapsed: TimeInterval) -> Bool {
+        0 <= elapsed && elapsed < checkInterval
     }
     
     /// Force an immediate update check against GitHub Releases
