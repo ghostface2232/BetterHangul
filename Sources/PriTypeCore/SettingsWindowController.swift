@@ -107,10 +107,10 @@ struct SettingsView: View {
     @State private var isAccessibilityGranted = false
     @State private var inputMonitoringAccess = IOKitManager.InputMonitoringAccess.notDetermined
     @State private var hasKeyConflict = false
-    @State private var showKeyConflictRestored = false
     @State private var conflictReset: DispatchWorkItem?
     @State private var isRestoringKeyBinding = false
     @State private var showCapsLockBlockedAlert = false
+    @State private var capsLockBlockedMessage = L10n.keyBinding.capsLockBlockedMessage
     @State private var capsLockSwitchEnabled = false
 
     // Update check state
@@ -253,9 +253,9 @@ struct SettingsView: View {
             Button(L10n.keyBinding.capsLockOpenSettings) {
                 openInputSourceSettings()
             }
-            Button("OK", role: .cancel) {}
+            Button(L10n.common.ok, role: .cancel) {}
         } message: {
-            Text(L10n.keyBinding.capsLockBlockedMessage)
+            Text(capsLockBlockedMessage)
         }
         // Attached at the root so a change is saved whichever pane made it.
         .onChange(of: toggleKeyBinding) { _, newValue in
@@ -369,13 +369,14 @@ struct SettingsView: View {
                 isDisabled: capsLockSwitchEnabled,
                 disabledReason: L10n.keyBinding.disabledByCapsLock,
                 valueOverride: capsLockSwitchEnabled ? L10n.keyBinding.managedByMacOS : nil,
-                onCapsLockBlocked: { showCapsLockBlockedAlert = true }
+                onCapsLockBlocked: { showCapsLockBlocked(message: L10n.keyBinding.capsLockBlockedMessage) }
             )
 
             ToggleTriggerRow(
                 trigger: $toggleTrigger,
-                isDisabled: capsLockSwitchEnabled || !toggleKeyBinding.isModifierKey
-                    || !toggleKeyBinding.isModifierOnly
+                disabledReason: capsLockSwitchEnabled ? L10n.keyBinding.disabledByCapsLock
+                    : toggleKeyBinding.isModifierKey && toggleKeyBinding.isModifierOnly ? nil
+                    : L10n.keyBinding.toggleTriggerOnlyModifiers
             )
         } footer: {
             keyBindingNotes
@@ -398,7 +399,7 @@ struct SettingsView: View {
                 isDisabled: !hanjaEnabled,
                 disabledReason: L10n.keyBinding.disabledByHanjaOff,
                 valueOverride: nil,
-                onCapsLockBlocked: { showCapsLockBlockedAlert = true }
+                onCapsLockBlocked: { showCapsLockBlocked(message: L10n.keyBinding.capsLockBlockedHanjaMessage) }
             )
         } footer: {
             keyBindingNotes
@@ -590,7 +591,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 if hasKeyConflict {
                     Label(
-                        showKeyConflictRestored ? L10n.keyBinding.conflictRestored : L10n.keyBinding.conflict,
+                        L10n.keyBinding.conflictRestored,
                         systemImage: "exclamationmark.triangle.fill"
                     )
                     .foregroundStyle(.orange)
@@ -809,19 +810,22 @@ struct SettingsView: View {
     }
 
     private func refreshCapsLockSwitchState() {
-        capsLockSwitchEnabled = ConfigurationManager.shared.capsLockInputSourceSwitchEnabled
+        capsLockSwitchEnabled = ConfigurationManager.shared.refreshCapsLockInputSourceSwitchEnabled()
+    }
+
+    private func showCapsLockBlocked(message: String) {
+        capsLockBlockedMessage = message
+        showCapsLockBlockedAlert = true
     }
 
     private func showRestoredConflict() {
         withAnimation(.easeInOut(duration: 0.2)) {
             hasKeyConflict = true
-            showKeyConflictRestored = true
         }
 
         replaceReset($conflictReset, after: 2) {
             withAnimation(.easeInOut(duration: 0.2)) {
                 hasKeyConflict = false
-                showKeyConflictRestored = false
             }
         }
     }
@@ -856,11 +860,10 @@ struct SettingsView: View {
     }
 
     private func clearKeyConflict() {
-        guard hasKeyConflict || showKeyConflictRestored else { return }
+        guard hasKeyConflict else { return }
 
         withAnimation(.easeInOut(duration: 0.2)) {
             hasKeyConflict = false
-            showKeyConflictRestored = false
         }
     }
 
@@ -1188,8 +1191,7 @@ struct StatusLabel: View {
 /// Picks when a lone-modifier toggle key switches (`ToggleTrigger`).
 struct ToggleTriggerRow: View {
     @Binding var trigger: ToggleTrigger
-    /// Caps Lock switching owns the toggle, or the toggle key is not a lone modifier.
-    let isDisabled: Bool
+    let disabledReason: String?
 
     var body: some View {
         Picker(selection: $trigger) {
@@ -1198,14 +1200,14 @@ struct ToggleTriggerRow: View {
         } label: {
             SettingsRowLabel(
                 title: L10n.keyBinding.toggleTrigger,
-                subtitle: isDisabled ? L10n.keyBinding.toggleTriggerOnlyModifiers
-                    : trigger == .press ? L10n.keyBinding.toggleTriggerPressDescription
-                    : L10n.keyBinding.toggleTriggerTapDescription
+                subtitle: disabledReason ?? (trigger == .press
+                    ? L10n.keyBinding.toggleTriggerPressDescription
+                    : L10n.keyBinding.toggleTriggerTapDescription)
             )
         }
         .pickerStyle(.menu)
         .fixedSize(horizontal: false, vertical: true)
-        .disabled(isDisabled)
+        .disabled(disabledReason != nil)
     }
 }
 
@@ -1247,7 +1249,7 @@ struct KeyRecorderRow: View {
 
                         Text(L10n.keyBinding.recording)
                     } else {
-                        Text(valueOverride ?? binding.displayName)
+                        Text(valueOverride ?? binding.localizedDisplayName)
                             .lineLimit(1)
                     }
                 }

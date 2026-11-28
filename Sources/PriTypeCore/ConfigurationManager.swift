@@ -17,7 +17,7 @@ public enum ToggleKey: String, CaseIterable, Sendable {
     public var displayName: String {
         switch self {
         case .controlSpace: return "Control + Space"
-        case .rightCommand: return "우측 Command"
+        case .rightCommand: return L10n.keyName.rightCommand
         }
     }
     
@@ -52,8 +52,16 @@ public struct KeyBinding: Codable, Equatable, Sendable {
     /// CGEventFlags raw value. 0 means single modifier key (no additional modifiers).
     public let modifiers: UInt64
     
-    /// Human-readable display name (e.g., "우측 Command", "Control + Space")
+    /// Stored name retained for Codable compatibility and diagnostics.
     public let displayName: String
+
+    public var localizedDisplayName: String {
+        Self.generateDisplayName(keyCode: keyCode, modifiers: modifiers)
+    }
+
+    public static func == (lhs: KeyBinding, rhs: KeyBinding) -> Bool {
+        lhs.keyCode == rhs.keyCode && lhs.modifiers == rhs.modifiers
+    }
     
     /// Whether this is a modifier-only binding (no additional modifiers required)
     public var isModifierOnly: Bool {
@@ -102,10 +110,9 @@ public struct KeyBinding: Codable, Equatable, Sendable {
 
         /// Exact match. This is only safe because recorded bindings are normalized
         /// to the four bare modifier masks at record time
-        /// (`SettingsWindowController.receiveBinding`, which strips the
+        /// (`KeyRecorderRow.receiveBinding`, which strips the
         /// device-specific left/right bits, `maskNonCoalesced`, Caps Lock, numeric
-        /// pad and Fn). Widening that mask would silently kill this feature with no
-        /// test failure — `normalizedRecordedModifiersStillConflict` pins it.
+        /// pad and Fn). `KeyRecordingTests.recordsShortcut` pins the recording mask.
         func matches(_ binding: KeyBinding) -> Bool {
             binding.keyCode == keyCode && binding.modifiers == modifiers
         }
@@ -134,10 +141,10 @@ public struct KeyBinding: Codable, Equatable, Sendable {
     }
 
     /// Default toggle key: Right Command
-    public static let defaultToggle = KeyBinding(keyCode: 54, modifiers: 0, displayName: "우측 Command")
+    public static let defaultToggle = KeyBinding(keyCode: 54, modifiers: 0, displayName: L10n.keyName.rightCommand)
     
     /// Default hanja key: Right Option
-    public static let defaultHanja = KeyBinding(keyCode: 61, modifiers: 0, displayName: "우측 Option")
+    public static let defaultHanja = KeyBinding(keyCode: 61, modifiers: 0, displayName: L10n.keyName.rightOption)
     
     /// Generate a display name from raw keyCode and modifiers
     public static func generateDisplayName(keyCode: Int64, modifiers: UInt64) -> String {
@@ -153,14 +160,14 @@ public struct KeyBinding: Codable, Equatable, Sendable {
         let keyName: String
         switch keyCode {
         // Modifier keys
-        case 54: keyName = "우측 Command"
-        case 55: keyName = "좌측 Command"
-        case 61: keyName = "우측 Option"
-        case 58: keyName = "좌측 Option"
-        case 62: keyName = "우측 Control"
-        case 59: keyName = "좌측 Control"
-        case 56: keyName = "좌측 Shift"
-        case 60: keyName = "우측 Shift"
+        case 54: keyName = L10n.keyName.rightCommand
+        case 55: keyName = L10n.keyName.leftCommand
+        case 61: keyName = L10n.keyName.rightOption
+        case 58: keyName = L10n.keyName.leftOption
+        case 62: keyName = L10n.keyName.rightControl
+        case 59: keyName = L10n.keyName.leftControl
+        case 56: keyName = L10n.keyName.leftShift
+        case 60: keyName = L10n.keyName.rightShift
         case 57: keyName = "Caps Lock"
         case 63: keyName = "Fn"
         // Special keys
@@ -670,6 +677,11 @@ public final class ConfigurationManager: ConfigurationProviding, Sendable {
     /// toggle key. The system input-source switch becomes the single owner.
     public var capsLockInputSourceSwitchEnabled: Bool { capsLockSwitch.value }
 
+    @MainActor
+    func refreshCapsLockInputSourceSwitchEnabled() -> Bool {
+        capsLockSwitch.refresh()
+    }
+
     private static func readCapsLockSwitch() -> Bool {
         let value = CFPreferencesCopyValue(
             "TISRomanSwitchState" as CFString,
@@ -766,8 +778,7 @@ final class PolledPreference: Sendable {
         var readAt = -TimeInterval.infinity
         /// A refresh is already on its way; a second reader must not start another.
         var refreshing = false
-        /// Bumped by `invalidate()`. A refresh that started before it reads a value
-        /// this process has since replaced, so its answer is dropped.
+        /// Invalidates background results after a synchronous refresh or a write.
         var generation: UInt64 = 0
     }
 
@@ -828,8 +839,7 @@ final class PolledPreference: Sendable {
                 let readAt = ProcessInfo.processInfo.systemUptime
                 state.withLock { state in
                     state.refreshing = false
-                    // `invalidate()` ran while this was in flight: what it read is
-                    // the value this process has already replaced.
+                    // A synchronous refresh or a write superseded this read.
                     guard state.generation == startedAt else { return }
                     state.cached = fresh
                     state.readAt = readAt
@@ -837,6 +847,20 @@ final class PolledPreference: Sendable {
             }
         }
         return outcome.answer
+    }
+
+    /// Read immediately without holding the lock used by cached readers.
+    func refresh() -> Bool {
+        let generation = state.withLock { $0.generation }
+        let fresh = read()
+        let readAt = ProcessInfo.processInfo.systemUptime
+        state.withLock { state in
+            guard state.generation == generation else { return }
+            state.generation &+= 1
+            state.cached = fresh
+            state.readAt = readAt
+        }
+        return fresh
     }
 
     /// Re-read on the next access (after this process wrote the value itself).

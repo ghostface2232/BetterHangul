@@ -5,6 +5,21 @@ import os
 
 @Suite("Key recording state")
 struct KeyRecordingTests {
+    @Test("Binding equality depends on the key code and modifiers")
+    func bindingEqualityIgnoresStoredName() {
+        let binding = KeyBinding(keyCode: 54, modifiers: 0, displayName: "Stored name")
+        #expect(binding == KeyBinding(keyCode: 54, modifiers: 0, displayName: "Another name"))
+        #expect(binding != KeyBinding(keyCode: 55, modifiers: 0, displayName: binding.displayName))
+        #expect(binding != KeyBinding(keyCode: 54, modifiers: CGEventFlags.maskShift.rawValue,
+            displayName: binding.displayName))
+    }
+
+    @Test("A stored binding takes its display name from the current localization")
+    func localizedBindingNameIgnoresStoredName() {
+        let binding = KeyBinding(keyCode: 54, modifiers: 0, displayName: "Stored name")
+        #expect(binding.localizedDisplayName == L10n.keyName.rightCommand)
+    }
+
     @Test("Control followed by Space records the combination, not Control")
     func recordsShortcut() {
         var state = KeyRecordingState()

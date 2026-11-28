@@ -574,7 +574,7 @@ private struct HanjaCandidateView: View {
                 HStack(spacing: 6) {
                     Text("\(currentPage) / \(totalPages)")
                         .monospacedDigit()
-                    Text("▲▼ 페이지 이동")
+                    Text(L10n.hanjaCandidate.pageNavigation)
                 }
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)

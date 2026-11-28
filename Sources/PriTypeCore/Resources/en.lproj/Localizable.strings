@@ -1,5 +1,8 @@
 /* PriType Settings UI - English */
 
+"common.ok" = "OK";
+"hanjaCandidate.pageNavigation" = "▲▼ Page";
+
 /* Key Binding */
 "keyBinding.toggleKey" = "Toggle Key";
 "keyBinding.hanjaKey" = "Hanja Key";
@@ -13,7 +16,6 @@
 "keyBinding.hanjaEnabledDescription" = "When off, the Hanja dictionary isn’t loaded and the Hanja key works as usual.";
 "keyBinding.disabledByHanjaOff" = "Disabled while Hanja conversion is off";
 "keyBinding.recording" = "Press a key...";
-"keyBinding.conflict" = "Cannot use the same key";
 "keyBinding.conflictRestored" = "Cannot use the same key. Restored the previous setting.";
 "keyBinding.capsLockStatusTitle" = "Caps Lock input-source switch";
 "keyBinding.capsLockStatusOn" = "On";
@@ -24,7 +26,18 @@
 "keyBinding.managedByMacOS" = "macOS Caps Lock";
 "keyBinding.capsLockBlockedTitle" = "Set Caps Lock in macOS";
 "keyBinding.capsLockBlockedMessage" = "Caps Lock is not a PriType custom key. Enable Caps Lock switching in macOS Input Source settings.";
+"keyBinding.capsLockBlockedHanjaMessage" = "Caps Lock can’t be used as the Hanja key.";
 "keyBinding.capsLockOpenSettings" = "Open Input Source Settings";
+
+/* Modifier Key Names */
+"keyName.rightCommand" = "Right Command";
+"keyName.leftCommand" = "Left Command";
+"keyName.rightOption" = "Right Option";
+"keyName.leftOption" = "Left Option";
+"keyName.rightControl" = "Right Control";
+"keyName.leftControl" = "Left Control";
+"keyName.rightShift" = "Right Shift";
+"keyName.leftShift" = "Left Shift";
 
 /* About */
 "about.description" = "Korean Input Method for macOS";
@@ -39,7 +52,6 @@
 "update.checking" = "Checking...";
 "update.upToDate" = "You're up to date";
 "update.available" = "New version available: %@";
-"update.download" = "Download";
 "update.error" = "Check failed";
 "update.notificationTitle" = "PriType Update Available";
 "update.notificationBody" = "PriType %@ is now available. Click to install it from Settings.";
@@ -83,7 +95,7 @@
 "exclusions.empty" = "No excluded apps";
 
 /* System Shortcut Conflicts */
-"shortcut.conflictWarning" = "This also triggers macOS’s “%@”. PriType gets it first, so consider changing that shortcut in System Settings.";
+"shortcut.conflictWarning" = "This overlaps with the macOS shortcut “%@”. PriType gets it first, so consider changing that shortcut in System Settings.";
 "shortcut.previousInputSource" = "Select the previous input source";
 "shortcut.nextInputSource" = "Select the next input source";
 "shortcut.spotlight" = "Spotlight search";

@@ -34,6 +34,14 @@ public enum L10n {
         NSLocalizedString(key, bundle: bundle, comment: "")
     }
 
+    public enum common {
+        public static var ok: String { localized("common.ok") }
+    }
+
+    public enum hanjaCandidate {
+        public static var pageNavigation: String { localized("hanjaCandidate.pageNavigation") }
+    }
+
     // MARK: - Key Binding
     
     public enum keyBinding {
@@ -49,7 +57,6 @@ public enum L10n {
         public static var hanjaEnabledDescription: String { localized("keyBinding.hanjaEnabledDescription") }
         public static var disabledByHanjaOff: String { localized("keyBinding.disabledByHanjaOff") }
         public static var recording: String { localized("keyBinding.recording") }
-        public static var conflict: String { localized("keyBinding.conflict") }
         public static var conflictRestored: String { localized("keyBinding.conflictRestored") }
         public static var capsLockStatusTitle: String { localized("keyBinding.capsLockStatusTitle") }
         public static var capsLockStatusOn: String { localized("keyBinding.capsLockStatusOn") }
@@ -60,7 +67,19 @@ public enum L10n {
         public static var managedByMacOS: String { localized("keyBinding.managedByMacOS") }
         public static var capsLockBlockedTitle: String { localized("keyBinding.capsLockBlockedTitle") }
         public static var capsLockBlockedMessage: String { localized("keyBinding.capsLockBlockedMessage") }
+        public static var capsLockBlockedHanjaMessage: String { localized("keyBinding.capsLockBlockedHanjaMessage") }
         public static var capsLockOpenSettings: String { localized("keyBinding.capsLockOpenSettings") }
+    }
+
+    public enum keyName {
+        public static var rightCommand: String { localized("keyName.rightCommand") }
+        public static var leftCommand: String { localized("keyName.leftCommand") }
+        public static var rightOption: String { localized("keyName.rightOption") }
+        public static var leftOption: String { localized("keyName.leftOption") }
+        public static var rightControl: String { localized("keyName.rightControl") }
+        public static var leftControl: String { localized("keyName.leftControl") }
+        public static var rightShift: String { localized("keyName.rightShift") }
+        public static var leftShift: String { localized("keyName.leftShift") }
     }
     
     // MARK: - About
@@ -93,7 +112,6 @@ public enum L10n {
         public static var checking: String { localized("update.checking") }
         public static var upToDate: String { localized("update.upToDate") }
         public static var available: String { localized("update.available") }
-        public static var download: String { localized("update.download") }
         public static var error: String { localized("update.error") }
         public static var notificationTitle: String { localized("update.notificationTitle") }
         public static var notificationBody: String { localized("update.notificationBody") }
