@@ -1,6 +1,9 @@
-# PriType
+<p align="center">
+  <img width="256" alt="PriType 아이콘" src="https://github.com/user-attachments/assets/55f6d84e-5bbf-478b-8106-9c8359256ef7">
+</p>
 
-<p align="center"><img width="256" alt="PriType-icon" src="https://github.com/user-attachments/assets/55f6d84e-5bbf-478b-8106-9c8359256ef7" />
+<h1 align="center">PriType</h1>
+
 <p align="center">
   <strong>macOS 기본 입력 흐름에 맞춘 빠른 한글 입력기</strong><br>
   한글은 PriType이 조합하고, 영어는 ABC 자판 그대로. 전환은 빠르게, 조합은 가볍게.
@@ -14,68 +17,93 @@
   <img alt="License" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
 
-PriType은 Swift와 InputMethodKit으로 만든 macOS용 한글 입력기입니다. 한글 조합은 표준 두벌식을 직접 구현한 작은 엔진(`DubeolsikEngine`)이 맡습니다.
+<p align="center">
+  <a href="#설치">설치</a> ·
+  <a href="#한영-전환">한/영 전환</a> ·
+  <a href="#한자와-특수문자">한자와 특수문자</a> ·
+  <a href="#문제-해결">문제 해결</a> ·
+  <a href="#개발">개발</a>
+</p>
+
+PriType은 Swift와 InputMethodKit으로 만든 macOS용 한글 입력기입니다. 입력기 하나가 한글과 영문 두 모드를 함께 관리하고, 한글 조합은 표준 두벌식을 직접 구현한 작은 엔진(`DubeolsikEngine`)이 맡습니다.
 
 ## 특징
 
-- **빠르고 안정적인 한/영 전환**
-  PriType은 한 입력기 안에서 한글 모드와 영어 모드를 함께 관리합니다. 사용자 지정 전환키는 실제 `ABC` 입력 소스를 선택하지 않고 PriType 내부 모드만 전환해, 전환 직후 첫 글자 씹힘과 한/영 상태 불일치를 줄입니다.
+- **빠르고 안정적인 한/영 전환**<br>
+  전환키는 실제 `ABC` 입력 소스를 선택하지 않고 PriType 안에서 모드만 바꿉니다. 전환 직후 첫 글자가 씹히거나 한/영 상태가 어긋나는 일을 줄입니다.
 
-- **영문은 ABC 자판 그대로**
-  영어 모드에서는 PriType이 문자를 직접 입력하지 않고, macOS `ABC`/`US` 키보드 레이아웃을 요청한 뒤 사용 중인 앱의 기본 입력 흐름으로 키를 그대로 넘깁니다.
+- **영문은 ABC 자판 그대로**<br>
+  영어 모드에서는 PriType이 문자를 직접 입력하지 않습니다. macOS `ABC`/`US` 키보드 레이아웃을 요청한 뒤, 사용 중인 앱의 기본 입력 흐름으로 키를 그대로 넘깁니다.
 
-- **빠른 한글 조합**
-  두벌식 표준 자판을 지원합니다. 키 하나를 글자로 바꾸는 데 걸리는 시간은 수 마이크로초입니다([BENCHMARK.md](BENCHMARK.md)).
+- **가벼운 한글 조합**<br>
+  두벌식 표준 자판을 지원합니다. 키 하나를 글자로 바꾸는 데 걸리는 시간은 수 마이크로초입니다([측정 결과](BENCHMARK.md)).
 
-- **한자와 자모 특수문자**
-  한글 입력 중 한자키를 누르면 커서 앞 단어의 한자 후보를 고를 수 있습니다. "대한민국" 뒤에서 누르면 大韓民國부터, 한 글자 뒤에서 누르면 그 글자의 후보가 나옵니다. 자음 입력 후 한자키를 누르면 `♥`, `★` 같은 자모 특수문자도 입력할 수 있습니다. 한자를 쓰지 않는다면 설정에서 한자 변환을 끌 수 있습니다. 한자 변환을 끄면 사전을 불러오지 않으며, 한자키도 원래 키로 동작합니다.
+- **한자와 특수문자**<br>
+  한자키로 커서 앞 단어의 한자 후보를 고르고, 자음 뒤에서는 `♥`, `★` 같은 특수문자를 고릅니다.
 
-- **선택 가능한 전환키**
-  macOS Caps Lock 입력 소스 전환을 쓰지 않는 경우, 우측 Command 등 원하는 키를 PriType 한/영 전환키로 지정할 수 있습니다. Caps Lock 전환이 켜져 있으면 PriType 전환키는 자동으로 비활성화됩니다.
+- **원하는 전환키**<br>
+  우측 Command를 비롯해 원하는 키를 전환키로 지정하거나, macOS의 Caps Lock 전환을 그대로 씁니다.
 
-- **전환 제외 앱**
-  원격 데스크톱이나 가상 머신처럼 내부에서 따로 한/영을 전환하는 앱을 제외 목록에 추가하면, 해당 앱이 활성화된 동안 PriType이 전환키와 한자키를 앱에 그대로 넘깁니다.
+- **원격 데스크톱·가상 머신과 함께**<br>
+  제외 앱으로 지정한 앱에서는 전환키와 한자키를 앱에 그대로 넘깁니다.
 
-- **macOS 설정 연동**
-  스페이스를 두 번 눌러 마침표를 입력하는 기능은 PriType의 별도 설정이 아니라 macOS 텍스트 입력 설정을 따릅니다.
-
-- **GitHub에서 빌드한 설치 패키지**
-  릴리즈 PKG는 GitHub Actions의 깨끗한 macOS VM에서 태그 기준으로 빌드합니다. Apple 공증은 받지 않았으므로 처음 설치할 때 한 번 허용이 필요합니다.
+- **설정 창에서 바로 업데이트**<br>
+  새 버전을 내려받아 서명을 확인한 뒤 설치합니다.
 
 ## 설치
+
+macOS 14.0 Sonoma 이상의 Apple silicon Mac이 필요합니다.
 
 1. [최신 릴리즈](https://github.com/ghostface2232/PriType-Swift/releases/latest)에서 `PriTypeV2_Release.pkg`를 다운로드합니다.
 2. PKG를 실행해 설치합니다. macOS가 "Apple이 확인할 수 없음"이라며 막으면, `시스템 설정 > 개인정보 보호 및 보안` 아래쪽의 **그래도 열기**를 누른 뒤 다시 실행합니다.
 3. `시스템 설정 > 키보드 > 텍스트 입력 > 입력 소스`에서 PriType `한글` 입력 소스를 추가합니다.
 4. 메뉴 막대의 입력 메뉴에서 PriType을 선택합니다. 한/영은 전환키(기본값 우측 Command)로 바꿉니다.
 
-설정 창은 PriType을 선택한 상태에서 입력 메뉴의 `PriType 설정…`으로 엽니다.
+> [!NOTE]
+> 릴리즈 PKG는 GitHub Actions의 깨끗한 macOS VM에서 태그 기준으로 빌드합니다. Apple 공증은 받지 않았으므로 처음 설치할 때 한 번 허용해야 합니다.
 
-PriType 앱 번들은 기본적으로 `/Library/Input Methods/PriTypeV2.app`에 설치됩니다.
+설정 창은 PriType을 선택한 상태에서 입력 메뉴의 `PriType 설정…`으로 엽니다. 앱 번들은 `/Library/Input Methods/PriTypeV2.app`에 설치됩니다.
 
-## 한/영 전환 설정
+## 한/영 전환
+
+한/영은 macOS의 Caps Lock 전환이나 PriType 전환키 가운데 하나로 바꿉니다.
 
 ### Caps Lock으로 전환
 
 macOS 설정에서 `Caps Lock 키로 ABC 입력 소스 전환`을 켜면, Caps Lock 전환은 macOS가 직접 관리합니다.
 
-이 모드에서는 PriType 설정의 별도 한/영 전환키가 비활성화됩니다. 전환 경로가 둘로 갈라지지 않도록 macOS 입력 소스 전환을 단일 기준으로 사용합니다.
+이때 PriType 설정의 전환키는 비활성화됩니다. 전환 경로가 둘로 갈라지지 않도록 macOS 입력 소스 전환을 단일 기준으로 사용합니다.
 
-### 우측 Command 등으로 전환
+### 전환키로 전환
 
-Caps Lock 입력 소스 전환을 쓰지 않는다면 PriType 설정에서 한/영 전환키를 지정할 수 있습니다. 기본값은 우측 Command입니다.
+Caps Lock 입력 소스 전환을 쓰지 않는다면 PriType 설정에서 전환키를 지정할 수 있습니다. 기본값은 우측 Command입니다.
 
-전환키가 우측 Command 같은 수정키 하나라면 전환 시점을 고를 수 있습니다. "누르는 순간"(기본값)은 누르자마자 전환하며, 해당 키는 다른 키와 조합되지 않습니다. "단독으로 탭"은 다른 키 없이 눌렀다 떼면 전환하고, 다른 키와 함께 누르면 원래 수정키로 동작합니다(예: 우측 Command + C로 복사).
+전환키가 우측 Command 같은 수정키 하나라면 전환 시점을 고를 수 있습니다.
 
-전환키와 한자키는 PriType 입력 소스가 선택돼 있을 때만 동작합니다. ABC나 다른 입력기를 선택해 둔 동안에는 PriType이 두 키를 앱에 그대로 넘깁니다.
+| 전환 시점 | 동작 |
+| --- | --- |
+| 누르는 순간 | 기본값입니다. 누르자마자 전환합니다. 이 키는 다른 키와 조합되지 않습니다. |
+| 단독으로 탭 | 다른 키 없이 눌렀다 떼면 전환합니다. 다른 키와 함께 누르면 원래 수정키로 동작합니다(예: 우측 Command + C로 복사). |
 
-F5처럼 수정키 없이 지정한 키는 다른 수정키 없이 눌렀을 때만 동작합니다. ⌘F5처럼 다른 수정키(⌘⌃⌥⇧)와 함께 누르면 PriType이 가로채지 않습니다. 지정한 키가 Spotlight, 입력 소스 선택, 스크린샷 같은 macOS 단축키와 겹치면 설정 창에서 알려 줍니다.
+알아 둘 점이 있습니다.
 
-우측 Command 전환이 동작하지 않으면 `시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용`에서 PriType 권한을 확인한 뒤, 필요하면 권한을 껐다 켜고 Mac을 재시동해 주세요. 손쉬운 사용 방식의 키 감지가 멈추면 PriType은 대체 경로로 넘어가는데, 이 경로에는 `입력 모니터링` 권한이 필요합니다. 두 권한의 상태는 PriType 설정의 권한 패널에서 볼 수 있습니다.
+- 전환키와 한자키는 PriType 입력 소스가 선택돼 있을 때만 동작합니다. ABC나 다른 입력기를 선택해 둔 동안에는 PriType이 두 키를 앱에 그대로 넘깁니다.
+- F5처럼 수정키 없이 지정한 키는 다른 수정키 없이 눌렀을 때만 동작합니다. ⌘F5처럼 다른 수정키(⌘⌃⌥⇧)와 함께 누르면 PriType이 가로채지 않습니다.
+- 지정한 키가 Spotlight, 입력 소스 선택, 스크린샷 같은 macOS 단축키와 겹치면 설정 창에서 알려 줍니다.
+
+### 권한
+
+전환키와 한자키를 감지하려면 `손쉬운 사용` 권한이 필요합니다. 손쉬운 사용 방식의 키 감지가 멈추면 PriType은 대체 경로로 넘어가는데, 이 경로에는 `입력 모니터링` 권한이 필요합니다. 두 권한의 상태는 PriType 설정의 권한 패널에서 볼 수 있습니다.
 
 ### 제외 앱
 
 PriType 설정의 제외 앱에 앱을 추가하면, 그 앱의 입력칸에 포커스가 있는 동안 전환키와 한자키가 앱으로 그대로 전달됩니다. 원격 데스크톱이나 가상 머신 안의 입력기로 한/영을 전환할 때 사용합니다.
+
+## 한자와 특수문자
+
+한글 입력 중 한자키(기본값 우측 Option)를 누르면 커서 앞 단어의 한자 후보를 고를 수 있습니다. "대한민국" 뒤에서 누르면 大韓民國부터, 한 글자 뒤에서 누르면 그 글자의 후보가 나옵니다. 자음을 입력한 뒤 한자키를 누르면 `♥`, `★` 같은 특수문자를 입력할 수 있습니다.
+
+한자를 쓰지 않는다면 설정에서 한자 변환을 끌 수 있습니다. 한자 변환을 끄면 사전을 불러오지 않으며, 한자키도 원래 키로 동작합니다.
 
 ## 지원 기능
 
@@ -86,17 +114,30 @@ PriType 설정의 제외 앱에 앱을 추가하면, 그 앱의 입력칸에 포
 | 전환 | macOS Caps Lock 입력 소스 전환 또는 PriType 사용자 지정 전환키(누르는 순간 / 단독으로 탭) |
 | 제외 앱 | 지정한 앱에서는 전환키와 한자키를 앱에 그대로 전달 |
 | 한자 | 단어 단위 한자 후보창, 자모 특수문자 입력, 한자 변환 끄기 |
-| 텍스트 편의 기능 | macOS 더블스페이스 마침표 설정 연동 |
+| 텍스트 편의 기능 | 스페이스 두 번으로 마침표 입력. PriType의 별도 설정이 아니라 macOS 텍스트 입력 설정을 따름 |
 | 업데이트 | GitHub Releases 확인 후 설정 창에서 바로 내려받아 설치(서명 검증 + 관리자 암호 한 번) |
 | 권한·시스템 | 손쉬운 사용·입력 모니터링 권한 상태 표시, ABC 입력 소스 끄기 |
 | 실험적 기능 | 윈도우식 직접 입력(조합 중인 글자를 밑줄 없이 입력, 네이티브 앱에만 적용) |
 
-## 요구사항
+## 문제 해결
 
-- macOS 14.0 Sonoma 이상, Apple silicon Mac(배포 패키지)
-- Swift 6.2 이상
+- **입력 소스가 중복으로 보일 때**<br>
+  최신 버전 설치 후 로그아웃/로그인하거나 재시동해 macOS 입력 소스 캐시를 새로 고쳐 주세요.
 
-## 빌드
+- **Caps Lock 전환이 안 될 때**<br>
+  macOS 입력 소스 설정에서 Caps Lock 전환 옵션이 켜져 있는지 확인해 주세요. PriType 설정에서 Caps Lock을 직접 전환키로 지정하는 방식은 사용하지 않습니다.
+
+- **우측 Command 전환이 안 될 때**<br>
+  아래 순서로 확인해 주세요.
+  1. 메뉴 막대의 입력 메뉴에서 PriType이 선택돼 있는지 확인합니다. 다른 입력 소스가 선택돼 있으면 전환키는 동작하지 않습니다.
+  2. `시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용`에서 PriType 권한을 확인합니다. 필요하면 권한을 껐다 켭니다.
+  3. 그래도 동작하지 않으면 PriType을 재실행하거나 Mac을 재시동합니다.
+
+## 개발
+
+Swift 6.2 이상이 필요합니다.
+
+### 빌드
 
 ```bash
 # 개발 빌드
@@ -109,11 +150,9 @@ swift build
 APP_SIGN_IDENTITY="PriType Release" ./build_release.sh
 ```
 
-## 앱 내 업데이트 서명
+### 앱 내 업데이트 서명
 
-설정 창에서 바로 설치하려면 릴리스에 `update.json`과 `update.json.sig`를 함께 올려야 합니다. PKG는
-서명·공증이 없고 PKG 안의 설치 스크립트는 앱 코드 서명 밖에 있으므로, 앱은 이 매니페스트의 Ed25519
-서명으로만 내려받은 파일을 신뢰합니다. 세 파일이 모두 없는 릴리스는 릴리스 페이지 링크로 대체됩니다.
+설정 창에서 바로 설치하려면 릴리스에 `update.json`과 `update.json.sig`를 함께 올려야 합니다. PKG는 서명·공증이 없고 PKG 안의 설치 스크립트는 앱 코드 서명 밖에 있으므로, 앱은 이 매니페스트의 Ed25519 서명으로만 내려받은 파일을 신뢰합니다. 세 파일이 모두 없는 릴리스는 릴리스 페이지 링크로 대체됩니다.
 
 ```bash
 # 키쌍 생성 (한 번만)
@@ -125,30 +164,19 @@ UPDATE_SIGNING_KEY="<개인키>" swift Tools/sign_update.swift sign \
 swift Tools/sign_update.swift verify --pkg PriTypeV2_Release.pkg --public-key "<공개키>"
 ```
 
-개인키는 `UPDATE_SIGNING_KEY` 리포지토리 secret에 넣고 따로 백업합니다. 공개키는
-`Sources/PriTypeCore/UpdateSignature.swift`의 `releasePublicKeyBase64`에 있으며, 릴리스 워크플로가
-서명 직후 이 값으로 다시 검증해 둘이 어긋난 채 배포되는 일을 막습니다.
+개인키는 `UPDATE_SIGNING_KEY` 리포지토리 secret에 넣고 따로 백업합니다. 공개키는 `Sources/PriTypeCore/UpdateSignature.swift`의 `releasePublicKeyBase64`에 있으며, 릴리스 워크플로가 서명 직후 이 값으로 다시 검증해 둘이 어긋난 채 배포되는 일을 막습니다.
 
-## 문제 해결
+### 문서
 
-- **입력 소스가 중복으로 보일 때**
-  최신 버전 설치 후 로그아웃/로그인하거나 재시동해 macOS 입력 소스 캐시를 새로 고쳐 주세요.
-
-- **Caps Lock 전환이 안 될 때**
-  macOS 입력 소스 설정에서 Caps Lock 전환 옵션이 켜져 있는지 확인해 주세요. PriType 설정에서 Caps Lock을 직접 전환키로 지정하는 방식은 사용하지 않습니다.
-
-- **우측 Command 전환이 안 될 때**
-  메뉴 막대의 입력 메뉴에서 PriType이 선택돼 있는지 먼저 확인해 주세요. 다른 입력 소스가 선택돼 있으면 전환키는 동작하지 않습니다. PriType이 선택돼 있는데도 전환되지 않으면 손쉬운 사용 권한이 필요합니다. 권한을 부여한 뒤에도 동작하지 않으면 PriType을 재실행하거나 Mac을 재시동해 주세요.
-
-## 문서
-
-- [ARCHITECTURE.md](ARCHITECTURE.md): 내부 구조, 입력 처리 흐름, 주요 모듈
-- [Docs/History.md](Docs/History.md): 지금의 구조가 왜 이렇게 됐는지에 대한 결정 기록
-- [Docs/DeviceVerification.md](Docs/DeviceVerification.md): 설치본을 실제 머신에서 검증하는 방법
-- [Docs/ReleaseRunnerSecurity.md](Docs/ReleaseRunnerSecurity.md): CI와 릴리스 실행 환경, 서명에 쓰는 시크릿
-- [BENCHMARK.md](BENCHMARK.md): 성능 측정 결과
-- [CONTRIBUTING.md](CONTRIBUTING.md): 개발 환경과 기여 절차
-- [CHANGELOG.md](CHANGELOG.md): 버전별 변경 사항
+| 문서 | 내용 |
+| --- | --- |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 내부 구조, 입력 처리 흐름, 주요 모듈 |
+| [Docs/History.md](Docs/History.md) | 지금의 구조가 왜 이렇게 됐는지에 대한 결정 기록 |
+| [Docs/DeviceVerification.md](Docs/DeviceVerification.md) | 설치본을 실제 머신에서 검증하는 방법 |
+| [Docs/ReleaseRunnerSecurity.md](Docs/ReleaseRunnerSecurity.md) | CI와 릴리스 실행 환경, 서명에 쓰는 시크릿 |
+| [BENCHMARK.md](BENCHMARK.md) | 성능 측정 결과 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 개발 환경과 기여 절차 |
+| [CHANGELOG.md](CHANGELOG.md) | 버전별 변경 사항 |
 
 ## 라이선스
 
