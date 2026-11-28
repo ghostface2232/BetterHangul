@@ -38,7 +38,8 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
     //
     // IMK guarantees main thread execution by design:
     // 1. `sharedComposer`: Created once at startup, accessed only via IMK callbacks
-    // 2. `sharedController`: Read/written only in activateServer/deactivateServer
+    // 2. `sharedController`: Read/written only in IMK callbacks (activateServer,
+    //    deactivateServer, handle, setValue, commitComposition) and main-queue hops
     //
     // This is a documented limitation of integrating Swift 6 strict concurrency with
     // legacy Objective-C frameworks like InputMethodKit.
@@ -504,7 +505,7 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
             // this arrived in returns, the host may front another field.
             let owns = Self.sharedController === self
             let anchor = owns && composer.hasActiveComposition ? session?.hostAnchor() : nil
-            if owns { session?.hostMayDropEdits = true }
+            if owns { session?.holdDeactivation(at: anchor) }
             super.deactivateServer(sender)
             Self.deliver(.deactivate(self, sender, anchor))
         } else {
@@ -661,6 +662,10 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
     private enum LifecycleCall {
         case activate(PriTypeInputController, Any?)
         case deactivate(PriTypeInputController, Any?, InputSession.HostAnchor?)
+        /// `commitComposition:`, a click outside the composition. Queued for the
+        /// same reason: nested in the commit of one syllable it would commit the
+        /// next, which the key then marks again over an engine that let it go.
+        case commit(PriTypeInputController, Any?)
     }
 
     private struct PendingDeactivation {
@@ -736,6 +741,9 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
             }
             settlePendingDeactivation()
             controller.beginActivation(sender)
+
+        case let .commit(controller, sender):
+            controller.commitForClick(sender)
         }
     }
 
@@ -936,16 +944,21 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         #if DEBUG
         assert(Thread.isMainThread, "IMK commitComposition must run on main thread")
         #endif
-        finalizeActiveComposition(sender: sender, reason: .mouseCommit)
-        if Self.sharedController === self {
-            composer.clearLocalBuffer()
-            session?.markContextStale()
-        }
+        Self.deliver(.commit(self, sender))
         // No super call: `commitComposition:` is IMKStateSetting's informal
         // protocol for input methods to implement. IMKInputController has only the
         // argument-less `commitComposition`, so `super.commitComposition(sender)`
         // raised an unrecognized-selector exception on every click-to-commit,
         // after the work above was already done.
+    }
+
+    /// The work of `commitComposition:`, once it may run (see `deliver`).
+    private func commitForClick(_ sender: Any?) {
+        finalizeActiveComposition(sender: sender, reason: .mouseCommit)
+        if Self.sharedController === self {
+            composer.clearLocalBuffer()
+            session?.markContextStale()
+        }
     }
 
     // MARK: - Input Method Menu

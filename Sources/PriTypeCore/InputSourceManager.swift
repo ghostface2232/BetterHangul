@@ -83,8 +83,13 @@ public final class InputSourceManager: @unchecked Sendable {
     /// Whether the input source macOS has selected is one of PriType's modes.
     /// False when TIS cannot say.
     public func isPriTypeModeSelected() -> Bool {
+        selectedSourceIsPriType() ?? false
+    }
+
+    /// The same question, with `nil` when TIS cannot say. Main thread.
+    public func selectedSourceIsPriType() -> Bool? {
         guard let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
-              let id = stringProperty(current, kTISPropertyInputSourceID) else { return false }
+              let id = stringProperty(current, kTISPropertyInputSourceID) else { return nil }
         return id.hasPrefix(Self.priTypeBundleID)
     }
 

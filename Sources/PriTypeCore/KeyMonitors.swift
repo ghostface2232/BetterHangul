@@ -19,6 +19,9 @@ public enum KeyMonitors {
     /// How long the IOKit fallback runs before the event tap is tried again.
     static let tapRetryInterval: TimeInterval = 60
 
+    /// The same, when IOKit could not start either (no Input Monitoring).
+    static let tapRetryWithoutFallback: TimeInterval = 5
+
     /// Start the event tap, or IOKit when the tap cannot run. Without
     /// Accessibility, wait for the grant and start then. Safe to call again.
     public static func start() {
@@ -49,6 +52,12 @@ public enum KeyMonitors {
                 startIOKitFallback()
             }
         }
+        // The tap callback reads these for every key, from caches a first read
+        // fills. Fill them here, on main: otherwise the first key after launch
+        // decodes preferences on the tap thread, with the tap's lock held.
+        let config = ConfigurationManager.shared
+        _ = (config.toggleKeyBinding, config.hanjaKeyBinding, config.toggleTrigger,
+             config.hanjaEnabled, config.capsLockInputSourceSwitchEnabled)
         if tap.start() {
             DebugLogger.log("Primary: CGEventTap started")
         } else {
@@ -57,11 +66,11 @@ public enum KeyMonitors {
         }
     }
 
-    /// Try the event tap again after a while; `start()` hands back to IOKit if it
-    /// still cannot run. One pending retry at a time.
-    private static func retryTapLater() {
+    /// Try the event tap again after `interval`; `start()` hands back to IOKit if
+    /// it still cannot run. One pending retry at a time.
+    private static func retryTapLater(after interval: TimeInterval = tapRetryInterval) {
         tapRetry?.invalidate()
-        let timer = Timer(timeInterval: tapRetryInterval, repeats: false) { _ in
+        let timer = Timer(timeInterval: interval, repeats: false) { _ in
             MainActor.assumeIsolated {
                 tapRetry = nil
                 guard !RightCommandSuppressor.shared.isRunning else { return }
@@ -69,7 +78,7 @@ public enum KeyMonitors {
                 start()
             }
         }
-        timer.tolerance = 10
+        timer.tolerance = interval / 6
         RunLoop.main.add(timer, forMode: .common)
         tapRetry = timer
     }
@@ -106,6 +115,9 @@ public enum KeyMonitors {
         }
         guard !IOKitManager.shared.start() else { return }
         DebugLogger.log("IOKit fallback waiting for Input Monitoring permission")
+        // Nothing is watching the keys now, so the tap is not left off for the
+        // whole bridge it has no fallback to cross.
+        retryTapLater(after: tapRetryWithoutFallback)
         // Replaced, never stacked: the tap can fail again after a restart.
         inputMonitoringPoll?.invalidate()
         inputMonitoringPoll = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { timer in

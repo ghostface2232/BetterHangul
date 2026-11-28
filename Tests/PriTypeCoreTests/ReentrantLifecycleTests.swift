@@ -89,6 +89,55 @@ struct ReentrantLifecycleTests {
         #expect(!PriTypeInputController.sharedComposer.hasActiveComposition)
     }
 
+    /// What can end a composition while its deactivation is still held.
+    enum Ending: CaseIterable { case toggle, click, command, systemMode }
+
+    @Test("Ending the composition while its deactivation is held does not retype a syllable the host kept",
+          arguments: Ending.allCases)
+    func endingDuringHeldDeactivation(_ ending: Ending) {
+        let (harness, field) = start()
+        defer { harness.finish() }
+        harness.type("gk")
+        harness.churnFocus(of: field, during: .setMarkedText, nestedActivation: false)
+        harness.type("s")                  // 한 is marked, its deactivation held
+        field.client.unmarkText()          // the host resigns, keeping it as text
+        field.client.ignoresEdits = false  // a duplicate would now land
+        switch ending {
+        case .toggle: harness.toggle()
+        case .click: harness.click()
+        case .command: harness.pressCommand()
+        case .systemMode: harness.systemSelects(.english)
+        }
+        #expect(field.client.text == "한", "not 한한")
+        #expect(!PriTypeInputController.sharedComposer.hasActiveComposition)
+    }
+
+    @Test("Ending the composition while its deactivation is held leaves another field alone")
+    func endingDuringHeldDeactivationInAnotherField() {
+        let (harness, field) = start()
+        defer { harness.finish() }
+        field.client.insertText("메모 ", replacementRange: NSRange(location: NSNotFound, length: 0))
+        harness.type("gks")
+        harness.churnFocus(of: field, during: .insertText, nestedActivation: false)
+        harness.type("r")                  // 한 commits into 메모; ㄱ's deactivation is held
+        field.client.ignoresEdits = false
+        field.client.showOtherField("검색")
+        harness.toggle()
+        #expect(field.client.text == "검색", "the ㄱ typed in 메모 stays out of 검색")
+    }
+
+    @Test("A click commit nested in a syllable boundary waits for the key to finish")
+    func commitNestedInSyllableBoundary() {
+        let (harness, field) = start()
+        defer { harness.finish() }
+        harness.type("rks")                // 간
+        field.client.onNext(.insertText) { field.controller.commitComposition(field.client) }
+        harness.type("k")                  // 가 commits and 나 begins; the click lands in between
+        #expect(field.client.text == "가나", "not 가나나")
+        #expect(field.client.markedText == nil)
+        #expect(!PriTypeInputController.sharedComposer.hasActiveComposition)
+    }
+
     @Test("A syllable a resigned host dropped does not follow focus to the next field")
     func heldDeactivationHostDroppedSyllable() {
         let (harness, first) = start()

@@ -674,6 +674,19 @@ struct HangulComposerTests {
         #expect(delegate.precomposeRequests == [false, true, false])
     }
 
+    @Test("A key that types a non-ASCII character with an ASCII one is left whole to the host")
+    func deadKeyWithDigitIsNotSplit() {
+        let (composer, delegate) = makeComposer()
+        _ = composer.handle(TestEventFactory.keyEvent(char: "r", keyCode: 15)!, delegate: delegate)
+
+        // A dead accent followed by a key it does not combine with: both arrive
+        // on the second key ("¨1"). Typing only the digit would lose the accent.
+        let handled = composer.handle(TestEventFactory.keyEvent(char: "\u{A8}1", keyCode: 18)!, delegate: delegate)
+
+        #expect(!handled, "the host types both characters")
+        #expect(delegate.insertedTexts == ["ㄱ"], "the syllable is committed first, and nothing else typed")
+    }
+
     private func makeComposer() -> (HangulComposer, MockComposerDelegate) {
         let composer = HangulComposer(configuration: MockConfiguration())
         let delegate = MockComposerDelegate()

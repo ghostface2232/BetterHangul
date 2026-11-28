@@ -187,6 +187,26 @@ struct ToggleExclusionFocusTests {
         #expect(!policy(frontmost: nil).isTogglePaused)
     }
 
+    @Test("Another input source pauses the keys until PriType is selected or handed a field")
+    func otherInputSourceSelected() {
+        let policy = policy(frontmost: "com.apple.TextEdit")
+        #expect(!policy.isTogglePaused)
+
+        policy.inputSourceSelectionDidChange(priTypeSelected: false)   // ABC, another input method
+        #expect(policy.isTogglePaused, "PriType ignores the toggle then, so it must not swallow the key")
+        policy.inputSourceSelectionDidChange(priTypeSelected: true)
+        #expect(!policy.isTogglePaused)
+
+        // An announcement that never came is made up for by IMK itself.
+        policy.inputSourceSelectionDidChange(priTypeSelected: false)
+        policy.focusDidMove(to: "com.apple.TextEdit", owner: ObjectIdentifier(first))
+        #expect(!policy.isTogglePaused)
+        // Also when the same field reports again, the path every key takes.
+        policy.inputSourceSelectionDidChange(priTypeSelected: false)
+        policy.focusDidMove(to: "com.apple.TextEdit", owner: ObjectIdentifier(first))
+        #expect(!policy.isTogglePaused)
+    }
+
     @Test("A field that is already focused decides even when its app is not frontmost")
     func excludedOwnerOverOrdinaryApp() {
         let policy = policy(frontmost: "com.apple.TextEdit")

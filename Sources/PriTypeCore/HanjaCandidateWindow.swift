@@ -369,6 +369,10 @@ public final class HanjaCandidateWindow: HanjaCandidatePresenting, @unchecked Se
     private func selectCandidate(at index: Int) {
         guard index < candidates.count else { return }
         let entry = candidates[index]
+        // The event tap stops taking candidate keys now, not once the selection
+        // has gone through the host: a Return or digit typed right behind the
+        // choice would be swallowed for a window that is already gone.
+        Self.setShownPageCandidates(0)
         // Select, then hide without onDismiss: the selection did the cleanup.
         onSelect?(entry)
         hide()
