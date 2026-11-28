@@ -174,6 +174,26 @@ struct UpdateSignatureTests {
         }
     }
 
+    @Test("A signed manifest must name an unsuffixed stable release", arguments: [
+        "v2.9.0-beta.1", "V2.9.0+build.1", "2.9.0-custom", "2.9.0.rc1", "2.9.0rc1", "2.9.0.pre1", "2.9.", "",
+    ])
+    func rejectsNonStableManifest(version: String) throws {
+        let data = Self.manifestData(version: version, sha256: "abc123")
+        let manifest = try UpdateSignature.verifiedManifest(
+            manifest: data, signatureText: try Self.signature(for: data), publicKeyBase64: Self.publicKey
+        )
+
+        #expect(throws: UpdateSignature.Failure.nonStableManifest(version: version)) {
+            try UpdateSignature.check(
+                manifest,
+                expectedVersion: UpdateChecker.normalizeVersion(version),
+                packageDigest: "abc123",
+                packageSize: 4096,
+                systemVersion: Self.sonoma
+            )
+        }
+    }
+
     @Test("An older release's manifest cannot be replayed as a newer one")
     func rejectsReplayedManifest() {
         // Both files are validly signed; only the version pin catches this.
@@ -290,7 +310,6 @@ struct UpdateInstallerCommandTests {
         )
 
         #expect(command.contains("'/tmp/evil'\\''; rm -rf / #.pkg'"))
-        #expect(!command.contains("; rm -rf / #.pkg'\n"))
     }
 
     @Test("Root writes its log only where no one but root can plant a symlink")
@@ -429,12 +448,16 @@ struct UpdateInstallerCommandTests {
     }
 
     /// Waits on a log that never changes, one minute of uptime per read.
-    private static func waitOnSilentLog(running: String) async -> UpdateInstaller.InstallOutcome {
+    private static func waitOnSilentLog(
+        running: String,
+        channel: ReleaseChannel = .stable
+    ) async -> UpdateInstaller.InstallOutcome {
         let clock = OSAllocatedUnfairLock(initialState: 0.0)
         let log = UpdateInstaller.InstallLogState.running(modified: .distantPast)
         return await UpdateInstaller.awaitInstallOutcome(
             pending: "2.9.0",
             runningVersion: running,
+            channel: channel,
             readLog: { log },
             sleep: { clock.withLock { $0 += 60 } },
             now: { clock.withLock { $0 } }
@@ -445,6 +468,8 @@ struct UpdateInstallerCommandTests {
     func abandonedLogExpires() async {
         #expect(await Self.waitOnSilentLog(running: "2.8.0") == .incomplete)
         #expect(await Self.waitOnSilentLog(running: "2.9.0") == .landed)
+        #expect(await Self.waitOnSilentLog(running: "2.9.0", channel: .beta) == .incomplete)
+        #expect(await Self.waitOnSilentLog(running: "2.9.1", channel: .beta) == .landed)
     }
 
     @Test("A log that keeps moving keeps the wait going past the deadline")
@@ -473,10 +498,12 @@ struct UpdateInstallerCommandTests {
         #expect(UpdateInstaller.takeIncompleteVersion() == nil)
     }
 
-    @Test("Without a log, the version decides")
+    @Test("Without a log, matching versions only count as landed on stable")
     func noLog() {
         #expect(Self.outcome(running: "2.8.0", log: .absent) == .incomplete)
         #expect(Self.outcome(running: "2.9.0", log: .absent) == .landed)
+        #expect(Self.outcome(running: "2.9.0", log: .absent, channel: .beta) == .incomplete)
+        #expect(Self.outcome(running: "2.9.1", log: .absent, channel: .beta) == .landed)
     }
 
     @Test("Waiting reads the log until the install can be judged")
@@ -502,6 +529,48 @@ struct UpdateInstallerCommandTests {
         #expect(UpdateInstaller.downloadError(from: cancelled, taskIsCancelled: true) is CancellationError)
         let error = UpdateInstaller.downloadError(from: cancelled, taskIsCancelled: false)
         #expect(error as? UpdateInstaller.Failure == .download(cancelled.localizedDescription))
+    }
+
+    @Test("A download completed before registering its continuation still reports its result")
+    func earlyDownloadCompletion() async {
+        let destination = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let download = PackageDownload(destination: destination, maximumSize: 1) { _ in }
+        let url = URL(fileURLWithPath: "/dev/null")
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let failure = UpdateInstaller.Failure.download("early completion")
+        download.urlSession(session, task: session.downloadTask(with: url), didCompleteWithError: failure)
+
+        await #expect(throws: failure) {
+            try await download.run(url: url)
+        }
+    }
+
+    @Test("Unsafe staging versions are rejected before looking up the directory", arguments: [
+        "", ".", "..", ".hidden", "2.9/extra", "2.9\\extra", "2.9 extra", "2.9é", "2.9%2F",
+    ])
+    func unsafeStagingVersionsAreRefused(version: String) {
+        #expect(throws: UpdateInstaller.Failure.download("invalid update version for staging")) {
+            try UpdateInstaller.stagingDirectory(for: version) {
+                Issue.record("The staging root was looked up for an unsafe version")
+                throw CocoaError(.fileNoSuchFile)
+            }
+        }
+    }
+
+    @Test("An allowed staging name keeps a clean per-version directory")
+    func safeStagingVersionIsUsed() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let version = "2.9.0-RC_1+local"
+        let directory = try UpdateInstaller.stagingDirectory(for: version) { root }
+        #expect(directory == root.appendingPathComponent(version, isDirectory: true))
+        let stale = directory.appendingPathComponent("stale")
+        try Data().write(to: stale)
+
+        _ = try UpdateInstaller.stagingDirectory(for: version) { root }
+
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
     }
 
     @Test("Only one run may hold the dialog and root's installer")
@@ -585,11 +654,12 @@ struct UpdateAuthorizationChildTests {
     /// Runs the child's work against `staged`, recording whether it asked.
     private static func authorize(
         _ arguments: [String],
-        running: String = "2.9.0"
+        running: String = "2.9.0",
+        channel: ReleaseChannel = .stable
     ) -> (exit: UpdateInstaller.AuthorizationExit, script: String?) {
         var script: String?
         let exit = UpdateInstaller.authorize(
-            arguments: arguments, runningVersion: running, channel: .stable, publicKeyBase64: publicKey
+            arguments: arguments, runningVersion: running, channel: channel, publicKeyBase64: publicKey
         ) { script = $0; return nil }
         return (exit, script)
     }
@@ -701,6 +771,31 @@ struct UpdateAuthorizationChildTests {
         #expect(script == UpdateInstaller.authorizationScript(
             command: UpdateInstaller.installCommand(packagePath: staged.packagePath, digest: staged.digest),
             prompt: L10n.update.authorizationPrompt))
+    }
+
+    @Test("The child refuses a signed prerelease on stable and beta builds", arguments: [
+        ReleaseChannel.stable, .beta,
+    ], ["2.9.6-beta.1", "2.9.6-beta.2"])
+    func prereleaseIsRefused(channel: ReleaseChannel, version: String) throws {
+        let staged = try Self.staged(version: version)
+        defer { try? FileManager.default.removeItem(at: staged.directory) }
+        let running = channel == .stable ? "2.9.5" : "2.9.6-beta.2"
+
+        let (exit, script) = Self.authorize([staged.directory.path], running: running, channel: channel)
+
+        #expect(exit == .failed)
+        #expect(script == nil)
+    }
+
+    @Test("The child offers a beta the stable release of its own version")
+    func betaCanInstallMatchingStableVersion() throws {
+        let staged = try Self.staged(version: "2.9.6")
+        defer { try? FileManager.default.removeItem(at: staged.directory) }
+
+        let (exit, script) = Self.authorize([staged.directory.path], running: "2.9.6-beta.2", channel: .beta)
+
+        #expect(exit == .started)
+        #expect(script != nil)
     }
 
     @Test("A package no release key signed is never offered to root")

@@ -13,17 +13,28 @@ struct PolledPreferenceTests {
         private let lock = NSLock()
         private var _count = 0
         private var _onCallerThread = 0
-        var value = false
+        private var _value = false
+        private var _delay: TimeInterval = 0
+
+        var value: Bool {
+            get { lock.withLock { _value } }
+            set { lock.withLock { _value = newValue } }
+        }
+
         /// Held for the duration of each read, to stand in for a slow lookup.
-        var delay: TimeInterval = 0
+        var delay: TimeInterval {
+            get { lock.withLock { _delay } }
+            set { lock.withLock { _delay = newValue } }
+        }
 
         func read(callerThread: mach_port_t) -> Bool {
-            if delay > 0 { Thread.sleep(forTimeInterval: delay) }
-            return lock.withLock {
+            let (value, delay) = lock.withLock {
                 _count += 1
                 if Self.currentThread == callerThread { _onCallerThread += 1 }
-                return value
+                return (_value, _delay)
             }
+            if delay > 0 { Thread.sleep(forTimeInterval: delay) }
+            return value
         }
 
         /// A thread identity that can cross into a `@Sendable` closure, which
@@ -105,25 +116,37 @@ struct PolledPreferenceTests {
     }
 
     @Test("A refresh in flight cannot undo a value written after it started")
-    func invalidateBeatsAnInFlightRefresh() {
+    func invalidateBeatsAnInFlightRefresh() throws {
         let source = Source()
-        source.value = false
-        let preference = makePreference(source)
+        let capturedOldValue = DispatchSemaphore(value: 0)
+        let releaseOldValue = DispatchSemaphore(value: 0)
+        let caller = Source.currentThread
+        let preference = PolledPreference(interval: 0) {
+            let value = source.read(callerThread: caller)
+            if source.count == 2 {
+                capturedOldValue.signal()
+                releaseOldValue.wait()
+            }
+            return value
+        }
         #expect(!preference.value)
 
-        // Start a refresh that will report the OLD value, slowly.
-        source.delay = 0.1
-        Thread.sleep(forTimeInterval: 0.06)
-        _ = preference.value
+        let probe = Source()
+        let queuedAfterRefresh = makePreference(probe, interval: 0)
+        _ = queuedAfterRefresh.value
+        do {
+            defer { releaseOldValue.signal() }
+            _ = preference.value
+            try #require(capturedOldValue.wait(timeout: .now() + 2) == .success)
 
-        // Meanwhile this process writes the preference and invalidates.
-        source.value = true
-        source.delay = 0
-        preference.invalidate()
-        #expect(preference.value)
+            source.value = true
+            preference.invalidate()
+            #expect(preference.value)
+            _ = queuedAfterRefresh.value
+        }
 
-        // The slow refresh lands now, carrying the value from before the write.
-        Thread.sleep(forTimeInterval: 0.15)
+        // The next read on the serial refresh queue starts after the stale answer was handled.
+        try #require(eventually { probe.count == 2 })
         #expect(preference.value, "the stale answer was dropped, not cached over the new one")
     }
 }

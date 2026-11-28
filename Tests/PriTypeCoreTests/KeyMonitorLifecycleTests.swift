@@ -107,20 +107,26 @@ struct ToggleRecoveryEventTests {
     @Test("Lost right release never strips a left Command shortcut")
     func lostRelease() throws {
         let tap = RightCommandSuppressor()
+        let toggles = ToggleCount()
+        tap.onToggle = { _ in toggles.increment() }
         let press = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 54, keyDown: true))
         press.flags = CGEventFlags(rawValue: 0x100010)
         #expect(tap.handleEvent(type: .flagsChanged, event: press,
-            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true) == nil)
+            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true,
+            trigger: .press, excludedOverride: false) == nil)
+        #expect(toggles.value == 1)
         _ = tap.handleEvent(type: .tapDisabledByTimeout, event: press,
             toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true, recoveryFlags: 0)
         let shortcut = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 8, keyDown: true))
         shortcut.flags = CGEventFlags(rawValue: 0x100008)
         #expect(tap.handleEvent(type: .keyDown, event: shortcut,
-            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true) != nil)
+            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true,
+            trigger: .press, excludedOverride: false) != nil)
         #expect(shortcut.flags.contains(.maskCommand))
-        // A subsequent right press is recognized, rather than stuck in held state.
-        #expect(tap.handleEvent(type: .flagsChanged, event: press,
-            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true) == nil)
+        _ = tap.handleEvent(type: .flagsChanged, event: press,
+            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true,
+            trigger: .press, excludedOverride: false)
+        #expect(toggles.value == 2, "the next right Command press triggers a new toggle")
     }
 
     @Test("Holding both Commands preserves left shortcut semantics")
@@ -129,17 +135,20 @@ struct ToggleRecoveryEventTests {
         let press = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 54, keyDown: true))
         press.flags = CGEventFlags(rawValue: 0x100010)
         #expect(tap.handleEvent(type: .flagsChanged, event: press,
-            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true) == nil)
+            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true,
+            trigger: .press, excludedOverride: false) == nil)
         let key = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 8, keyDown: true))
         key.flags = CGEventFlags(rawValue: 0x100018)
         _ = tap.handleEvent(type: .keyDown, event: key,
-            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true)
+            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true,
+            trigger: .press, excludedOverride: false)
         #expect(key.flags.contains(.maskCommand))
         #expect(!ModifierKeyState.isDown(54, flags: key.flags.rawValue))
         #expect(ModifierKeyState.isDown(55, flags: key.flags.rawValue))
         key.flags = CGEventFlags(rawValue: 0x100010)
         _ = tap.handleEvent(type: .keyDown, event: key,
-            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true)
+            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true,
+            trigger: .press, excludedOverride: false)
         #expect(!key.flags.contains(.maskCommand))
     }
 
@@ -151,12 +160,14 @@ struct ToggleRecoveryEventTests {
         let key = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 8, keyDown: true))
         key.flags = CGEventFlags(rawValue: 0x100010)
         _ = tap.handleEvent(type: .keyDown, event: key,
-            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true)
+            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true,
+            trigger: .press, excludedOverride: false)
         #expect(key.flags.contains(.maskCommand), "⌘C stays the shortcut the app expects")
         let release = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 54, keyDown: false))
         release.flags = []
         #expect(tap.handleEvent(type: .flagsChanged, event: release,
-            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true) != nil,
+            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true,
+            trigger: .press, excludedOverride: false) != nil,
             "swallowing it would leave ⌘ stuck down in the app")
     }
 
@@ -168,14 +179,17 @@ struct ToggleRecoveryEventTests {
         let press = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 54, keyDown: true))
         press.flags = CGEventFlags(rawValue: 0x100010)
         #expect(tap.handleEvent(type: .flagsChanged, event: press,
-            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true, trigger: .press) == nil)
+            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true,
+            trigger: .press, excludedOverride: false) == nil)
         // Its release never arrives; the next event for the key is a press again.
         #expect(tap.handleEvent(type: .flagsChanged, event: press,
-            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true, trigger: .press) == nil)
+            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true,
+            trigger: .press, excludedOverride: false) == nil)
         let release = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 54, keyDown: false))
         release.flags = []
         #expect(tap.handleEvent(type: .flagsChanged, event: release,
-            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true, trigger: .press) == nil)
+            toggle: .defaultToggle, hanja: .defaultHanja, toggleEnabled: true,
+            trigger: .press, excludedOverride: false) == nil)
         #expect(toggles.value == 1, "a repeated DOWN is not a second toggle")
     }
 
@@ -287,7 +301,7 @@ struct PendingToggleTests {
     }
 
     private func requestOffMain(at times: [TimeInterval],
-                                on coordinator: InputModeCoordinator = .shared) {
+                                on coordinator: InputModeCoordinator) {
         let done = DispatchSemaphore(value: 0)
         Thread {
             for time in times {
@@ -300,9 +314,9 @@ struct PendingToggleTests {
 
     @Test("An off-main toggle is recorded at once and drained on main")
     func offMainToggleIsRecordedThenDrained() {
-        let coordinator = InputModeCoordinator.shared
-        coordinator.applyPendingKeyActions()
-        requestOffMain(at: [1])
+        let coordinator = InputModeCoordinator()
+        coordinator.performOverride = { _ in }
+        requestOffMain(at: [1], on: coordinator)
         #expect(coordinator.pendingActionCount == 1)
         coordinator.applyPendingKeyActions()
         #expect(coordinator.pendingActionCount == 0)
@@ -310,9 +324,9 @@ struct PendingToggleTests {
 
     @Test("A keystroke applies only toggles pressed before it")
     func keystrokeAppliesOnlyEarlierToggles() {
-        let coordinator = InputModeCoordinator.shared
-        coordinator.applyPendingKeyActions()
-        requestOffMain(at: [10, 30])
+        let coordinator = InputModeCoordinator()
+        coordinator.performOverride = { _ in }
+        requestOffMain(at: [10, 30], on: coordinator)
         // A key typed at 20 was in flight when the second toggle was pressed; it
         // takes the first toggle and must leave the second for later.
         coordinator.applyPendingKeyActions(before: 20)
@@ -494,13 +508,13 @@ struct PendingToggleTests {
 
     @Test("A toggle no keystroke follows does not stay pending")
     func pendingToggleDrainsWithoutAKeystroke() async {
-        let coordinator = InputModeCoordinator.shared
-        coordinator.applyPendingKeyActions()
+        let coordinator = InputModeCoordinator()
+        coordinator.performOverride = { _ in }
         // Pressed later than any key handled so far, so the queue is waiting for a
         // key that will never arrive — a shortcut field, a non-text view, a host
         // that forwards nothing to IMK. That wait has to be bounded, or the toggle
         // is lost until the user types somewhere else.
-        requestOffMain(at: [ProcessInfo.processInfo.systemUptime + 60])
+        requestOffMain(at: [ProcessInfo.processInfo.systemUptime + 60], on: coordinator)
         #expect(coordinator.pendingActionCount == 1)
 
         var drained = false
@@ -551,11 +565,9 @@ struct PendingToggleTests {
 
     @Test("Hanja and toggle run in the order they were pressed, cut off by the key")
     func hanjaIsOrderedWithToggles() {
-        let coordinator = InputModeCoordinator.shared
-        coordinator.applyPendingKeyActions()
+        let coordinator = InputModeCoordinator()
         var performed: [InputModeCoordinator.KeyAction] = []
         coordinator.performOverride = { performed.append($0) }
-        defer { coordinator.performOverride = nil }
 
         // Hanja at 10, toggle at 30, recorded off main like the event tap does.
         let done = DispatchSemaphore(value: 0)

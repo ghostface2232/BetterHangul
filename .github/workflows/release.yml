@@ -38,6 +38,12 @@ jobs:
       id: version
       run: |
         VERSION="${GITHUB_REF#refs/tags/v}"
+        # It is written into the signed manifest and the release title, so
+        # nothing but a version may pass for one.
+        if ! [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.-]+)?$ ]]; then
+          echo "Tag $GITHUB_REF_NAME is not a release version (vX.Y.Z or vX.Y.Z-suffix)" >&2
+          exit 1
+        fi
         echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
         if [[ "$VERSION" == *-* ]]; then
           echo "PRERELEASE=true" >> "$GITHUB_OUTPUT"
@@ -47,8 +53,11 @@ jobs:
 
     - name: Validate tag matches Info.plist channel
       if: github.event_name == 'push'
+      # Through the environment, never pasted into the script: an expression in
+      # `run` is expanded before the shell parses it.
+      env:
+        TAG_VERSION: ${{ steps.version.outputs.VERSION }}
       run: |
-        TAG_VERSION="${{ steps.version.outputs.VERSION }}"
         EXPECTED_CHANNEL="stable"
         EXPECTED_INFO_VERSION="$TAG_VERSION"
         if [[ "$TAG_VERSION" == *-* ]]; then
@@ -110,6 +119,17 @@ jobs:
     - name: Build and Package
       run: ./build_release.sh
 
+    # Signing is over. The steps below include third-party code holding a token
+    # that can write releases; the certificate does not stay within their reach.
+    - name: Remove signing certificate
+      run: |
+        KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+        # Absent when no certificate was configured. One that will not go away
+        # stops the release here.
+        if [ -e "$KEYCHAIN_PATH" ]; then
+          security delete-keychain "$KEYCHAIN_PATH"
+        fi
+
     # The app installs an update by itself, so it needs proof that the PKG it
     # downloaded is the one this workflow built. The PKG is neither signed nor
     # notarized, and the app's signature does not cover the scripts the
@@ -121,17 +141,22 @@ jobs:
     - name: Sign the update manifest
       env:
         UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        VERSION: ${{ steps.version.outputs.VERSION }}
       run: |
         if [ -z "$UPDATE_SIGNING_KEY" ]; then
           echo "::warning::UPDATE_SIGNING_KEY is not set. Releasing without an update manifest; installed copies will fall back to the release page."
           exit 0
         fi
 
-        VERSION="${{ steps.version.outputs.VERSION }}"
         if [ -z "$VERSION" ]; then
           # A manual run has no tag. The manifest still gets built so the
           # artifact is a complete rehearsal of a real release.
           VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Info.plist)
+          # A beta carries its release's plain number. Signed as that, this
+          # artifact would pass for the stable release wherever it ended up.
+          if [ "$(/usr/libexec/PlistBuddy -c "Print :PriTypeReleaseChannel" Info.plist)" = "beta" ]; then
+            VERSION="$VERSION-beta.rehearsal"
+          fi
         fi
         MINIMUM_SYSTEM_VERSION=$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" Info.plist)
 
@@ -168,7 +193,8 @@ jobs:
 
     - name: Create GitHub Release
       if: github.event_name == 'push'
-      uses: softprops/action-gh-release@v3
+      # Pinned to a commit: a moved tag would run with this job's write token.
+      uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
       with:
         name: "PriType ${{ steps.version.outputs.VERSION }}"
         # A suffixed tag (v2.8.0-beta.1) is a beta: flagging it keeps it off

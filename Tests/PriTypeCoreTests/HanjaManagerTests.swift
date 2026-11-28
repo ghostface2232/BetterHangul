@@ -19,11 +19,12 @@ struct HanjaManagerTests {
     }
     
     @Test("Repeated searches return the same entries")
-    func searchConsistency() {
+    func searchConsistency() throws {
         HanjaManager.shared.loadIfNeeded()
         let first = HanjaManager.shared.search(key: "가")
         let second = HanjaManager.shared.search(key: "가")
 
+        try #require(!first.isEmpty && !second.isEmpty)
         #expect(first.map(\.hanja) == second.map(\.hanja))
     }
     
@@ -37,9 +38,10 @@ struct HanjaManagerTests {
     }
     
     @Test("Search results have valid hangul field matching key")
-    func searchResultsMatchKey() {
+    func searchResultsMatchKey() throws {
         HanjaManager.shared.loadIfNeeded()
         let results = HanjaManager.shared.search(key: "한")
+        try #require(!results.isEmpty)
         for entry in results {
             #expect(entry.hangul == "한", "Hangul should match search key")
         }

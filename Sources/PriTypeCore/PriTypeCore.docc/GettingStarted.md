@@ -18,25 +18,36 @@ let composer = HangulComposer()
 ### Step 2: Delegate 구현
 
 ```swift
-class MyDelegate: HangulComposerDelegate {
+import AppKit
+
+// Call the composer on the main actor so its delegate may update AppKit.
+@MainActor
+class MyDelegate: @preconcurrency HangulComposerDelegate {
+    let textView: NSTextView
+    private let defaultRange = NSRange(location: NSNotFound, length: 0)
+
+    init(textView: NSTextView) {
+        self.textView = textView
+    }
+
     func insertText(_ text: String) {
-        // 확정된 텍스트 삽입
-        textView.insertText(text)
+        textView.insertText(text, replacementRange: defaultRange)
     }
-    
+
     func setMarkedText(_ text: String) {
-        // 조합 중인 텍스트 표시
-        textView.setMarkedText(text, selectedRange: NSRange())
+        textView.setMarkedText(text, selectedRange: NSRange(), replacementRange: defaultRange)
     }
-    
-    func textBeforeCursor(length: Int) -> String? {
-        // 커서 앞 텍스트 반환 (자동 마침표 등에 사용)
-        return nil
+
+    // This delegate supports composition only and declines edits to committed text.
+    func textBeforeCursor(length: Int) -> String? { nil }
+
+    func replaceTextBeforeCursor(length: Int, with text: String, verifying context: String) -> TextReplacementResult {
+        .unavailable
     }
-    
-    func replaceTextBeforeCursor(length: Int, with text: String) {
-        // 커서 앞 텍스트 교체
-    }
+
+    func precomposeSyllableBeforeCursor(followsBackspace: Bool) {}
+    func forgetLastPrecomposedSyllable() {}
+    func resumePrecomposing() {}
 }
 ```
 

@@ -109,7 +109,7 @@ func generateKey() {
     Private key (keep secret, store as the UPDATE_SIGNING_KEY repository secret):
       \(privateKey.rawRepresentation.base64EncodedString())
 
-    Public key (compile into the app as UpdateSignature.releasePublicKey):
+    Public key (compile into the app as UpdateSignature.releasePublicKeyBase64):
       \(privateKey.publicKey.rawRepresentation.base64EncodedString())
 
     Back the private key up somewhere outside GitHub. Losing it means existing

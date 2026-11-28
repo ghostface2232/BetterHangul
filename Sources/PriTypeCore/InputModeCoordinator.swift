@@ -101,7 +101,8 @@ public final class InputModeCoordinator: @unchecked Sendable {
     }
 
     /// Record a keystroke the key monitor passed on to the app. Callable from any
-    /// thread; the event tap calls it for every key it does not consume.
+    /// thread; the event tap calls it for every key it does not consume, except
+    /// one with ⌘ held: a shortcut is the app's menu's, not IMK's.
     public func notePassedKey(keyCode: UInt16, at eventTime: TimeInterval) {
         lastPassedKeyTime.withLock { $0 = max($0, eventTime) }
         passedKeys.withLock { keys in

@@ -29,7 +29,7 @@ USAGE
 
 OPTIONS
   --interactive      also run the checks that need a key pressed by hand
-  --only id,id       run only these checks, interactive ones included
+  --only id,id       select these checks and skip any interactive ones unless --interactive is set
   --timeout SECONDS  how long to wait for a key press (default 15)
   --allow-mutation   permit checks that change system state (none ship today)
   --list             print the checks and exit

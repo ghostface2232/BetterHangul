@@ -1146,6 +1146,20 @@ struct IMKIntegrationTests {
         #expect(real.client.markedText == "나")
     }
 
+    @Test("A syllable carried into a Finder field is not split when the first key analyzes the field")
+    func carriedIntoFinderField() {
+        let (harness, _) = start()
+        defer { harness.finish() }
+        let (transient, real) = churnFields(harness, bundleID: "com.apple.finder")
+        let key = harness.makeEvent(keyCode: 15, characters: "r")   // ㄱ
+        #expect(transient.controller.handle(key, client: transient.client))
+        // Activation takes Finder for the desktop until a key asks the field.
+        harness.activateAhead(real)
+        harness.type("k")                                            // ㅏ
+        #expect(real.client.text == "가", "not ㄱㅏ")
+        #expect(real.client.markedText == "가")
+    }
+
     @Test("Under direct insertion, a syllable begun as IMK may yet retire the controller is marked, and carries on")
     func directInsertionCarriesAnEarlySyllable() {
         let restore = Self.enableDirectInsertion()
@@ -1333,6 +1347,7 @@ struct IMKIntegrationTests {
         let restore = Self.enableDirectInsertion()
         defer { restore() }
         let (harness, field) = start()
+        defer { harness.finish() }
         field.client.freezeReports = true   // every answer is the empty field
         #expect(!harness.press(.space))
         harness.type("rk")
@@ -1352,6 +1367,7 @@ struct IMKIntegrationTests {
         let restore = Self.enableDirectInsertion()
         defer { restore() }
         let (harness, field) = start()
+        defer { harness.finish() }
         harness.type("r")
         #expect(field.client.markedText == nil, "real text")
         field.client.select(NSRange(location: NSNotFound, length: 0))   // Google Docs
@@ -1367,6 +1383,7 @@ struct IMKIntegrationTests {
         let restore = Self.enableDirectInsertion()
         defer { restore() }
         let (harness, field) = start()
+        defer { harness.finish() }
         harness.type("gks")
         harness.churnFocus(of: field, during: .insertText, nestedActivation: false)
         harness.type("r")                                            // 한 committed, then ㄱ

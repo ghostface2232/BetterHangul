@@ -36,7 +36,6 @@ PriTypeCore는 macOS 한글 입력기 엔진입니다. InputMethodKit(IMK)과 �
 ### 유틸리티
 
 - ``CompositionHelpers``
-- ``JamoMapper``
 - ``TextConvenienceHandler``
 - ``DebugLogger``
 

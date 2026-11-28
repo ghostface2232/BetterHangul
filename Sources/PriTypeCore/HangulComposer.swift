@@ -67,8 +67,14 @@ public class HangulComposer: @unchecked Sendable {
     /// Maximum buffer size for local text tracking
     private let bufferMaxLength = 15
     
+    /// What the key being handled has committed so far: text sent to stand
+    /// before the syllable being typed. `InputSession.forgetHeldAnchor` reads it
+    /// to know whether the key moved the composition.
+    private(set) var textCommittedByKey = ""
+
     /// Append text to the local buffer, trimming to max length
     private func appendToBuffer(_ text: String) {
+        textCommittedByKey.append(text)
         localTextBuffer.append(text)
         if localTextBuffer.count > bufferMaxLength {
             localTextBuffer = String(localTextBuffer.suffix(bufferMaxLength))
@@ -122,18 +128,6 @@ public class HangulComposer: @unchecked Sendable {
 
     // MARK: - Public Methods
     
-    /// Set Korean or English mode from the PriType controller.
-    ///
-    /// Custom toggle keys are coordinated by `InputModeCoordinator` and
-    /// `PriTypeInputController` before reaching this method. Caps Lock language
-    /// switching also arrives through the controller as an IMK input-mode value
-    /// change.
-    /// - Important: `inputMode` is the single source of truth for the Korean/
-    ///   English state. The only sanctioned writers are
-    ///   `PriTypeInputController.performPriTypeModeTransition` (custom toggle) and
-    ///   `PriTypeInputController.setValue(_:forTag:)` (macOS re-selecting the
-    ///   PriType source, which always lands back in `.korean`). No other path —
-    ///   including `activateServer` focus changes — may mutate the mode.
     /// Forget what the last key was. The composer is shared by every client, so a
     /// Backspace in one app must not make the first Backspace in another look like
     /// the second of a pair, nor a space the first of a double-space period.
@@ -148,6 +142,18 @@ public class HangulComposer: @unchecked Sendable {
         latinLayout = LatinLayoutObserver(lettersTypingOtherwise: keys)
     }
 
+    /// Set Korean or English mode from the PriType controller.
+    ///
+    /// Custom toggle keys are coordinated by `InputModeCoordinator` and
+    /// `PriTypeInputController` before reaching this method. Caps Lock language
+    /// switching also arrives through the controller as an IMK input-mode value
+    /// change.
+    /// - Important: `inputMode` is the single source of truth for the Korean/
+    ///   English state. The only sanctioned writers are the controller's toggle
+    ///   path (`performPriTypeModeTransition`, with or without a field) and its
+    ///   system-mode path (`setValue(_:forTag:)` and the deferred mode applied
+    ///   on activation), for either PriType mode macOS selects. No other path —
+    ///   including `activateServer` focus changes — may mutate the mode.
     public func setInputMode(_ mode: InputMode) {
         previousKeyWasBackspace = false
         modeSelectionRevision &+= 1
@@ -214,7 +220,12 @@ public class HangulComposer: @unchecked Sendable {
                 return false
             }
             commitComposition(delegate: delegate)
-            let result = textConvenience.handleDoubleSpacePeriod(buffer: &localTextBuffer, delegate: delegate)
+            // On a copy: the call goes into the host, and anything the host calls
+            // back that touches the buffer (a click commit clears it) would be a
+            // second access to a property this one still holds, which traps.
+            var buffer = localTextBuffer
+            let result = textConvenience.handleDoubleSpacePeriod(buffer: &buffer, delegate: delegate)
+            localTextBuffer = buffer
             if result == .convertedToPeriod {
                 DebugLogger.log("Double-space -> period (Korean mode)")
                 return true
@@ -278,29 +289,14 @@ public class HangulComposer: @unchecked Sendable {
         return nil  // Not a special key
     }
     
-    /// Type the character of a key that carries no jamo: commit the syllable
-    /// being typed, then insert the character if it is printable ASCII.
-    /// - Returns: `true` if the character was inserted, `false` if skipped
-    private func processCharacter(_ char: Unicode.Scalar, delegate: HangulComposerDelegate) -> Bool {
-        let charCode = UInt32(char.value)
-
-        // Skip non-printable characters
-        if KeyCode.shouldPassThrough(charCode) {
-            return false
-        }
-
+    /// Type the printable ASCII character of a key that carries no jamo, after
+    /// committing the syllable being typed.
+    private func typeCharacter(_ char: Unicode.Scalar, delegate: HangulComposerDelegate) {
         if engine.isComposing {
             commitComposition(delegate: delegate)
         }
-
-        if KeyCode.isPrintableASCII(charCode) {
-            delegate.insertText(String(char))
-            appendToBuffer(String(char))
-            return true
-        }
-
-        DebugLogger.log("Skipping a character that is not printable ASCII")
-        return false
+        delegate.insertText(String(char))
+        appendToBuffer(String(char))
     }
 
     /// Handle a keyboard event
@@ -315,6 +311,7 @@ public class HangulComposer: @unchecked Sendable {
     /// - Returns: `true` if the event was consumed, `false` if it should be passed to the system
     public func handle(_ event: NSEvent, delegate: HangulComposerDelegate) -> Bool {
         lastDelegate = delegate
+        textCommittedByKey = ""
 
         // Only handle key down events for actual typing
         if event.type != .keyDown {
@@ -455,15 +452,27 @@ public class HangulComposer: @unchecked Sendable {
             return true
         }
 
-        var handledAtLeastOnce = false
-        for char in inputCharacters.unicodeScalars {
-            if processCharacter(char, delegate: delegate) {
-                handledAtLeastOnce = true
+        // Anything but printable ASCII is the host's to type, and the key with it:
+        // a dead accent arrives together with the key it did not combine with
+        // ("¨1"), and typing only the digit here would lose the accent. Such a
+        // key is judged by what it typed, not by its US position, which would
+        // already have dropped the accent.
+        let typed = event.characters ?? ""
+        let characters = letter == nil && typed.unicodeScalars.count > 1 ? typed : inputCharacters
+        guard characters.unicodeScalars.allSatisfy({ KeyCode.isPrintableASCII($0.value) }) else {
+            if engine.isComposing {
+                commitComposition(delegate: delegate)
             }
+            // The host types after whatever was just committed: the buffer no
+            // longer ends at the caret, nor does the caret follow our own output.
+            localTextBuffer = ""
+            delegate.forgetLastPrecomposedSyllable()
+            return false
         }
-
-        // If we processed anything, we return true to stop system from handling duplicates.
-        return handledAtLeastOnce
+        for char in characters.unicodeScalars {
+            typeCharacter(char, delegate: delegate)
+        }
+        return true
     }
 
     /// Whether a key's ⌘, ⌃ or ⌥ make it a shortcut for the app with the candidates
@@ -498,8 +507,10 @@ public class HangulComposer: @unchecked Sendable {
     private func updateComposition(_ step: DubeolsikEngine.Step, delegate: HangulComposerDelegate) {
         if let committed = step.committed {
             let text = String(committed)
-            delegate.insertText(text)
+            // Before the insert, not after: a click commit the host nests in the
+            // insert clears the buffer, and the syllable must not come back into it.
             appendToBuffer(text)
+            delegate.insertText(text)
         }
         delegate.setMarkedText(step.composing.map(String.init) ?? "")
     }
@@ -511,8 +522,8 @@ public class HangulComposer: @unchecked Sendable {
     private func commitComposition(delegate: HangulComposerDelegate) {
         guard let syllable = engine.flush() else { return }
         let text = String(syllable)
+        appendToBuffer(text)   // before the insert, as in `updateComposition`
         delegate.insertText(text)
-        appendToBuffer(text)
         DebugLogger.logSensitive("commitComposition inserted", sensitiveContent: "'\(text)'")
     }
 

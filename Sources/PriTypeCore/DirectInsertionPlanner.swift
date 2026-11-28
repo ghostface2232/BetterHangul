@@ -41,28 +41,7 @@ enum KeyEventDedup {
     }
 }
 
-// MARK: - DirectInsertionPlanner
-//
-// Pure decision logic for the experimental Windows-style direct-insertion delivery
-// (Phase 3 — see Docs/KoreanWindowsInputFeasibility.md). Extracted from the adapter
-// so the read-modify-write math is unit-testable without a live IMKTextInput.
-//
-// In direct insertion there is NO marked text: the in-progress syllable is written
-// into the document as REAL text and rewritten in place on each keystroke. The
-// planner computes which range of already-inserted live-preedit text to replace, and
-// what the new tracked live-preedit length becomes.
-
-/// The plan for one in-place rewrite of the live preedit.
-struct DirectInsertionPlan: Equatable {
-    /// Range to pass to `insertText(_:replacementRange:)`. When `bailed` is true this
-    /// is `{NSNotFound, 0}` (the adapter must NOT use it; it should fall back).
-    let replaceRange: NSRange
-    /// The new tracked UTF-16 length of the live preedit after the rewrite.
-    let newLivePreeditLength: Int
-    /// True when the client's selection range was unusable (no `TSMDocumentAccess`):
-    /// the adapter must fall back to marked text rather than corrupt/strand text.
-    let bailed: Bool
-}
+// MARK: - Direct-insertion range checks
 
 enum DirectInsertionPlanner {
     /// Same sanity ceiling used elsewhere to reject Chromium's garbage range values.
@@ -97,40 +76,5 @@ enum DirectInsertionPlanner {
               isUsableCollapsedSelection(selectionRange),
               selectionRange.location == NSMaxRange(liveRange) else { return false }
         return actualSubstring == expectedText
-    }
-
-    /// Compute the rewrite plan.
-    /// - Parameters:
-    ///   - cursorLocation: `client.selectedRange().location` (UTF-16 offset of caret).
-    ///   - livePreeditLength: UTF-16 length of the live preedit currently in the document.
-    ///   - textUTF16Count: UTF-16 length of the replacement text.
-    ///   - keepingLive: true when the replacement text is itself a (new) live preedit
-    ///     (`setMarkedText`); false when it is a finalized commit (`insertText`) that
-    ///     becomes permanent and therefore tracks length 0.
-    static func plan(
-        cursorLocation: Int,
-        livePreeditLength: Int,
-        textUTF16Count: Int,
-        keepingLive: Bool
-    ) -> DirectInsertionPlan {
-        let newLive = keepingLive ? textUTF16Count : 0
-
-        let safe = cursorLocation != NSNotFound
-            && cursorLocation < maxReasonableLocation
-            && cursorLocation >= livePreeditLength
-
-        guard safe else {
-            return DirectInsertionPlan(
-                replaceRange: NSRange(location: NSNotFound, length: 0),
-                newLivePreeditLength: newLive,
-                bailed: true
-            )
-        }
-
-        return DirectInsertionPlan(
-            replaceRange: NSRange(location: cursorLocation - livePreeditLength, length: livePreeditLength),
-            newLivePreeditLength: newLive,
-            bailed: false
-        )
     }
 }

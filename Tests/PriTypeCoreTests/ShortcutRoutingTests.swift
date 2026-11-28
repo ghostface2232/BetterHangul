@@ -41,6 +41,33 @@ struct ShortcutRoutingTests {
         #expect(actions.snapshot == ["hanja", "toggle"])
     }
 
+    @Test("A single-key binding leaves the key alone when a modifier is held")
+    func singleKeyBindingNeedsNoModifiers() async throws {
+        let tap = RightCommandSuppressor()
+        let actions = ShortcutActions()
+        tap.onToggle = { _ in actions.record("toggle") }
+        tap.onHanjaLookup = { _ in actions.record("hanja") }
+        let toggle = KeyBinding(keyCode: 105, modifiers: 0, displayName: "F13")
+        let hanja = KeyBinding(keyCode: 105, modifiers: CGEventFlags.maskControl.rawValue, displayName: "Control F13")
+        // ⌘F13 and ⇧F13 are the app's (or macOS's); ⌃F13 is the Hanja key, which
+        // the toggle sharing its key must not take; F13 alone is the toggle.
+        let cases: [(CGEventFlags, consumed: Bool, [String])] = [
+            (.maskCommand, false, []), (.maskShift, false, []),
+            (.maskControl, true, ["hanja"]), ([], true, ["hanja", "toggle"])
+        ]
+        for (flags, consumed, expected) in cases {
+            let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 105, keyDown: true))
+            event.flags = flags
+            let result = tap.handleEvent(type: .keyDown, event: event, toggle: toggle, hanja: hanja,
+                                         toggleEnabled: true, excludedOverride: false)
+            #expect((result == nil) == consumed)
+            await withCheckedContinuation { continuation in
+                DispatchQueue.main.async { continuation.resume() }
+            }
+            #expect(actions.snapshot == expected)
+        }
+    }
+
     @Test("Keys passed on to the app are reported with their time; ⌘ shortcuts and the toggle are not")
     func passedKeysAreReported() throws {
         let tap = RightCommandSuppressor()

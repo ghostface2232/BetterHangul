@@ -38,7 +38,8 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
     //
     // IMK guarantees main thread execution by design:
     // 1. `sharedComposer`: Created once at startup, accessed only via IMK callbacks
-    // 2. `sharedController`: Read/written only in activateServer/deactivateServer
+    // 2. `sharedController`: Read/written only in IMK callbacks (activateServer,
+    //    deactivateServer, handle, setValue, commitComposition) and main-queue hops
     //
     // This is a documented limitation of integrating Swift 6 strict concurrency with
     // legacy Objective-C frameworks like InputMethodKit.
@@ -502,13 +503,11 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         if Self.handleDepth > 0 {
             // Where the composition sits in the host, recorded now: once the call
             // this arrived in returns, the host may front another field.
-            let owns = Self.sharedController === self
-            let anchor = owns && composer.hasActiveComposition ? session?.hostAnchor() : nil
-            if owns { session?.hostMayDropEdits = true }
+            if Self.sharedController === self { session?.holdDeactivation() }
             super.deactivateServer(sender)
-            Self.deliver(.deactivate(self, sender, anchor))
+            Self.deliver(.deactivate(self, sender))
         } else {
-            Self.deliver(.deactivate(self, sender, nil))
+            Self.deliver(.deactivate(self, sender))
             super.deactivateServer(sender)
         }
     }
@@ -660,13 +659,12 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
 
     private enum LifecycleCall {
         case activate(PriTypeInputController, Any?)
-        case deactivate(PriTypeInputController, Any?, InputSession.HostAnchor?)
+        case deactivate(PriTypeInputController, Any?)
     }
 
     private struct PendingDeactivation {
         let controller: PriTypeInputController
         let sender: Any?
-        let anchor: InputSession.HostAnchor?
         let token: UInt64
     }
 
@@ -707,7 +705,7 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
 
     private static func perform(_ call: LifecycleCall, nested: Bool) {
         switch call {
-        case let .deactivate(controller, sender, anchor):
+        case let .deactivate(controller, sender):
             if let pending = pendingDeactivation, pending.controller !== controller {
                 settlePendingDeactivation()
             }
@@ -719,7 +717,7 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
             DebugLogger.log("PriTypeInputController: deactivation arrived inside handle(); holding it for a reactivation")
             pendingDeactivationToken &+= 1
             let token = pendingDeactivationToken
-            pendingDeactivation = PendingDeactivation(controller: controller, sender: sender, anchor: anchor, token: token)
+            pendingDeactivation = PendingDeactivation(controller: controller, sender: sender, token: token)
             scheduleDeferredDeactivation { settlePendingDeactivation(token: token) }
 
         case let .activate(controller, sender):
@@ -728,7 +726,7 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
                 // Deactivated and activated again: churn, if the field is the same.
                 pendingDeactivation = nil
                 DebugLogger.log("PriTypeInputController: same client re-activated after a held deactivation")
-                if controller.session?.resumeAfterHeldDeactivation(since: pending.anchor) == false {
+                if controller.session?.resumeAfterHeldDeactivation() == false {
                     controller.endActivation(pending.sender)
                 }
                 controller.beginActivation(sender)
@@ -750,7 +748,7 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         }
         Self.pendingDeactivation = nil
         DebugLogger.log("PriTypeInputController: key arrived for the held client")
-        if !session.resumeAfterHeldDeactivation(since: pending.anchor) {
+        if !session.resumeAfterHeldDeactivation() {
             endActivation(pending.sender)
         }
     }
@@ -765,7 +763,7 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         pendingDeactivation = nil
         DebugLogger.log("PriTypeInputController: no reactivation followed; running the held deactivation")
         if sharedController === pending.controller {
-            pending.controller.session?.settleHeldDeactivation(since: pending.anchor)
+            pending.controller.session?.settleHeldDeactivation()
         }
         pending.controller.endActivation(pending.sender)
     }
@@ -880,9 +878,17 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
 
         // 6. Compose. The writes to the host happen inside here, so this interval
         // carries the text APIs' own IPC with it.
+        // A deactivation that arrived earlier in this key (inside the context
+        // analysis) recorded where the composition sat before the key composed.
+        // Whether the host still fronts that field is settled before the key
+        // writes; after it, a syllable the key committed has moved the
+        // composition off that record, which is then dropped.
+        let heldBeforeComposing = session.hostMayDropEdits
+        if heldBeforeComposing { session.reconcileHeldDeactivationBeforeComposing() }
         let handled = Signposts.interval(Signposts.keystroke, Signposts.Stage.compose, id: signpostID, recording: recording) {
             composer.handle(event, delegate: session.adapter)
         }
+        if heldBeforeComposing { session.forgetHeldAnchor(movedBy: composer.textCommittedByKey) }
         session.recordHandleResult(handled)
         return handled
     }
@@ -936,6 +942,9 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         #if DEBUG
         assert(Thread.isMainThread, "IMK commitComposition must run on main thread")
         #endif
+        // Not queued while a `handle()` runs, unlike the lifecycle calls: a host
+        // that asks for the commit ends its own composition as soon as this
+        // returns, and a commit made after that would type the syllable again.
         finalizeActiveComposition(sender: sender, reason: .mouseCommit)
         if Self.sharedController === self {
             composer.clearLocalBuffer()

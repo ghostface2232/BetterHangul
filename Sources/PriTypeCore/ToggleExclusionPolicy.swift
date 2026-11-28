@@ -1,4 +1,5 @@
 import Foundation
+import Carbon
 import Cocoa
 
 /// Decides whether PriType's custom toggle/hanja keys are suppressed for the
@@ -32,9 +33,16 @@ import Cocoa
 /// ID it already has (`focusDidMove(to:owner:)`, `focusDidLeave(owner:)`). A
 /// key handed to a controller says the same, and some hosts send one before
 /// the activation, so every key reports it too. That is the focus owner. When there is none — no field is active (a remote session
-/// capturing raw keys), the client gave no bundle ID, or another input source is
-/// selected so IMK is not talking to PriType at all — the frontmost app decides,
-/// as it always did.
+/// capturing raw keys) or the client gave no bundle ID — the frontmost app
+/// decides, as it always did.
+///
+/// ## Why another input source pauses the keys too
+/// With ABC or another input method selected, PriType has no mode to switch and
+/// no text to look up: a toggle is ignored (`performModeTransitionWithoutField`).
+/// A key PriType will not act on is not PriType's to swallow — Right ⌘ would be
+/// dead, and Right ⌘ + C would type "c". So the keys pass through until one of
+/// PriType's modes is selected again. macOS announces the selection, and IMK
+/// handing PriType a field or a key says the same without being asked.
 ///
 /// The same policy is consulted by `IOKitManager` (the hardware fallback) and by
 /// the async toggle callbacks, so a user's exclusion cannot be bypassed by
@@ -60,7 +68,10 @@ public final class ToggleExclusionPolicy: Sendable {
         /// must cost no more than this comparison.
         var focusOwnerReported: String?
         var excludedBundleIDs: Set<String> = []
+        /// macOS has an input source selected that is none of PriType's modes.
+        var otherInputSourceSelected = false
         var observer: NSObjectProtocol?
+        var inputSourceObserver: DistributedNotificationObserver?
     }
 
     private let state = Guarded(State())
@@ -82,7 +93,10 @@ public final class ToggleExclusionPolicy: Sendable {
         refreshExcludedBundleIDs(from: configuration)
         updateFrontmostBundleID(NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
 
-        guard state.withLock({ $0.observer == nil }) else { return }
+        guard state.withLock({ $0.observer == nil }) else {
+            refreshInputSourceSelection()
+            return
+        }
         // Registering goes to the workspace's notification centre, which is not
         // this class's to make promises about. The tap thread waits on this lock
         // for every keystroke on the system, so nothing that can block belongs
@@ -96,7 +110,18 @@ public final class ToggleExclusionPolicy: Sendable {
             let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             self?.updateFrontmostBundleID(app?.bundleIdentifier)
         }
-        state.withLock { $0.observer = observer }
+        let inputSourceObserver = DistributedNotificationObserver(
+            name: kTISNotifySelectedKeyboardInputSourceChanged as String
+        ) { [weak self] in
+            self?.refreshInputSourceSelection()
+        }
+        state.withLock {
+            $0.observer = observer
+            $0.inputSourceObserver = inputSourceObserver
+        }
+        // Read after subscribing: a selection made in between would otherwise be
+        // neither read nor announced.
+        refreshInputSourceSelection()
     }
 
     /// Stop tracking. Clears both halves of the snapshot so no stale value can keep
@@ -108,18 +133,22 @@ public final class ToggleExclusionPolicy: Sendable {
         // Clear the snapshot under the lock, unregister outside it: the removal
         // can synchronize against notification delivery already in flight, and a
         // keystroke must never wait on that.
-        let observer = state.withLock { state -> NSObjectProtocol? in
+        let (observer, inputSourceObserver) = state.withLock { state in
             defer {
                 state.observer = nil
+                state.inputSourceObserver = nil
                 state.frontmostBundleID = nil
                 state.focusOwner = nil
                 state.excludedBundleIDs = []
+                state.otherInputSourceSelected = false
             }
-            return state.observer
+            return (state.observer, state.inputSourceObserver)
         }
         if let observer {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
         }
+        // Released here, outside the lock, like the unregistering above.
+        _ = inputSourceObserver
     }
 
     deinit {
@@ -157,12 +186,30 @@ public final class ToggleExclusionPolicy: Sendable {
         }
     }
 
+    /// Ask macOS whether one of PriType's modes is the selected input source.
+    /// Main thread: TIS requires it, and it is read outside the lock.
+    private func refreshInputSourceSelection() {
+        // An announcement already on its way to the main queue outlives `stop()`.
+        guard state.withLock({ $0.inputSourceObserver != nil }) else { return }
+        // TIS unable to say changes nothing: a wrong "another source" would
+        // leave the toggle key dead until a field took focus.
+        guard let selected = InputSourceManager.shared.selectedSourceIsPriType() else { return }
+        inputSourceSelectionDidChange(priTypeSelected: selected)
+    }
+
+    /// macOS selected an input source. Internal so tests can drive it without TIS.
+    func inputSourceSelectionDidChange(priTypeSelected: Bool) {
+        state.withLock { $0.otherInputSourceSelected = !priTypeSelected }
+    }
+
     /// IMK activated `owner` (an input controller) for a field of `bundleID`,
     /// or handed it a key. A nil or blank bundle ID leaves the decision to the
     /// frontmost app. Main thread, from the IMK lifecycle and every keystroke.
     public func focusDidMove(to bundleID: String?, owner: ObjectIdentifier) {
         let unchanged = state.withLock { state in
-            state.focusOwner?.owner == owner && state.focusOwnerReported == bundleID
+            // IMK serves PriType only while one of its modes is selected.
+            state.otherInputSourceSelected = false
+            return state.focusOwner?.owner == owner && state.focusOwnerReported == bundleID
         }
         guard !unchanged else { return }
         let normalized = bundleID.map(Self.normalize).flatMap { $0.isEmpty ? nil : $0 }
@@ -189,6 +236,7 @@ public final class ToggleExclusionPolicy: Sendable {
     /// workspace query.
     public var isTogglePaused: Bool {
         state.withLock { state in
+            if state.otherInputSourceSelected { return true }
             guard let target = state.focusOwner?.bundleID ?? state.frontmostBundleID,
                   !state.excludedBundleIDs.isEmpty else {
                 return false

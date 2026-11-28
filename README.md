@@ -8,6 +8,7 @@
 <p align="center">
   <a href="https://github.com/ghostface2232/PriType-Swift/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ghostface2232/PriType-Swift?label=release"></a>
   <img alt="macOS" src="https://img.shields.io/badge/macOS-14.0%2B-111111">
+  <img alt="Apple silicon" src="https://img.shields.io/badge/Apple%20silicon-arm64-111111">
   <img alt="Swift" src="https://img.shields.io/badge/Swift-6.2-F05138">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
@@ -60,7 +61,7 @@ Caps Lock 입력 소스 전환을 쓰지 않는다면 PriType 설정에서 한/�
 
 전환키가 우측 Command 같은 수정키 하나라면 전환 시점을 고를 수 있습니다. "누르는 순간"(기본값)은 누르자마자 전환하며, 그 키는 다른 키와 조합되지 않습니다. "단독으로 탭"은 다른 키 없이 눌렀다 떼면 전환하고, 다른 키와 함께 누르면 원래 수정키로 동작합니다(예: 우측 Command + C로 복사).
 
-우측 Command 전환이 동작하지 않으면 `시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용`에서 PriType 권한을 확인한 뒤, 필요하면 권한을 껐다 켜고 Mac을 재시동해 주세요. 손쉬운 사용 방식의 키 감지가 멈추면 PriType은 대체 경로로 넘어가는데, 이 경로에는 `입력 모니터링` 권한이 필요합니다. 두 권한의 상태는 PriType 설정의 시스템 옵션에서 볼 수 있습니다.
+우측 Command 전환이 동작하지 않으면 `시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용`에서 PriType 권한을 확인한 뒤, 필요하면 권한을 껐다 켜고 Mac을 재시동해 주세요. 손쉬운 사용 방식의 키 감지가 멈추면 PriType은 대체 경로로 넘어가는데, 이 경로에는 `입력 모니터링` 권한이 필요합니다. 두 권한의 상태는 PriType 설정의 권한 패널에서 볼 수 있습니다.
 
 ## 지원 기능
 
@@ -75,7 +76,7 @@ Caps Lock 입력 소스 전환을 쓰지 않는다면 PriType 설정에서 한/�
 
 ## 요구사항
 
-- macOS 14.0 Sonoma 이상
+- macOS 14.0 Sonoma 이상, Apple silicon Mac(배포 패키지)
 - Swift 6.2 이상
 
 ## 빌드

@@ -43,6 +43,16 @@ struct IOKitShortcutRoutingTests {
                       toggleEnabled: toggleEnabled, trigger: trigger, paused: paused, at: now)
     }
 
+    @Test("A single ordinary key does not fire with a modifier held, like a combo")
+    func singleKeyNeedsNoModifiers() {
+        var state = HIDShortcutState()
+        _ = press(&state, HIDUsage.leftControl, true, toggle: f13Binding, hanja: rightOptionBinding)
+        #expect(press(&state, HIDUsage.f13, true, toggle: f13Binding, hanja: rightOptionBinding, at: 0.1) == nil)
+        _ = press(&state, HIDUsage.f13, false, toggle: f13Binding, hanja: rightOptionBinding, at: 0.2)
+        _ = press(&state, HIDUsage.leftControl, false, toggle: f13Binding, hanja: rightOptionBinding, at: 0.3)
+        #expect(press(&state, HIDUsage.f13, true, toggle: f13Binding, hanja: rightOptionBinding, at: 1) == .toggle)
+    }
+
     @Test("In press mode a modifier toggles on key down, like the event tap")
     func pressModeTogglesOnDown() {
         var state = HIDShortcutState()

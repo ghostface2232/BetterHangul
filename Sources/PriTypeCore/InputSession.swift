@@ -73,9 +73,14 @@ final class InputSession: @unchecked Sendable {
     /// owning app changed.
     func refreshContext(_ newContext: ClientContext) {
         let oldBundleId = context.bundleId
+        // An activation takes Finder for the desktop until a key asks the field.
+        // Nothing was typed through that guess, and its adapter shows no
+        // composition, so a syllable in the engine was carried in from a retired
+        // session and goes on in the adapter the field really gets.
+        let carriesComposition = context.isLightweight && adapter.deliveryMode == .immediate
         context = newContext
         contextNeedsRefresh = false
-        ensureAdapterMatchesPolicy()
+        ensureAdapterMatchesPolicy(carryingComposition: carriesComposition)
         // A different field may take the rewrite the previous one refused.
         adapter.resumePrecomposing()
 
@@ -100,14 +105,24 @@ final class InputSession: @unchecked Sendable {
     /// insertion re-inserts the `가` that is already in the document, giving `가가ㅗ`
     /// for `가ㅗ`. So the OLD adapter finishes what it started first, through the one
     /// finalize path, and the new one is installed against an empty engine.
-    func ensureAdapterMatchesPolicy() {
+    ///
+    /// `carryingComposition`: the old adapter never showed the syllable (see
+    /// `refreshContext`), so there is nothing of its own to finish.
+    func ensureAdapterMatchesPolicy(carryingComposition: Bool = false) {
         let resolved = TextDeliveryPolicy.mode(for: context)
         guard adapter.deliveryMode != resolved else { return }
-        finalize(reason: .deliveryModeChange)
+        if !carryingComposition {
+            finalize(reason: .deliveryModeChange)
+        }
         adapter = TextDeliveryPolicy.makeAdapter(for: client, context: context)
         if let direct = adapter as? DirectInsertionAdapter {
             direct.hostMayDropEdits = hostMayDropEdits
             direct.mayStillBeRetired = mayStillBeRetired
+            // A carried syllable stays marked to its end, whatever the delivery
+            // (`PriTypeInputController.continueCarriedComposition`).
+            if carryingComposition, composer.hasActiveComposition {
+                direct.continueAsMarkedText()
+            }
         }
     }
 
@@ -189,6 +204,16 @@ final class InputSession: @unchecked Sendable {
         // and it can land in a different field of the same client — one that may
         // well answer the rewrite's questions where the last one refused.
         adapter.resumePrecomposing()
+        // A toggle, a click, ⌘ or the app deactivating can end the composition
+        // while its deactivation is still held. What the host did with the
+        // syllable meanwhile decides whether there is anything left to commit.
+        // The deactivation itself stays held: only whoever resolves it (a
+        // reactivation, a key, the wait running out) knows whether the host
+        // takes edits again.
+        if hostMayDropEdits {
+            reconcileHeldPreedit(since: heldAnchor)
+            heldAnchor = nil
+        }
         guard composer.hasActiveComposition else {
             // Nothing to commit, but the session-ending event (e.g. a mouse click)
             // likely moved the caret — stale direct-insertion tracking must never
@@ -236,7 +261,58 @@ final class InputSession: @unchecked Sendable {
     /// direct insertion needs to know, since it writes real text, which cannot be
     /// sent again without knowing whether the host took it.
     var hostMayDropEdits = false {
-        didSet { (adapter as? DirectInsertionAdapter)?.hostMayDropEdits = hostMayDropEdits }
+        didSet {
+            (adapter as? DirectInsertionAdapter)?.hostMayDropEdits = hostMayDropEdits
+            if !hostMayDropEdits { heldAnchor = nil }
+        }
+    }
+
+    /// Where the composition sat in the host when the held deactivation arrived
+    /// (`nil` when nothing was being composed). Kept here, not with the
+    /// controller holding the deactivation, because `finalize` must settle it
+    /// whoever calls: the focus-loss observer calls from this session.
+    private var heldAnchor: HostAnchor?
+
+    /// IMK deactivated this session's field inside a keystroke's call into the
+    /// host. Record where the composition meets the host's text now: once that
+    /// call returns, the host may front another field.
+    func holdDeactivation() {
+        hostMayDropEdits = true
+        heldAnchor = composer.hasActiveComposition ? hostAnchor() : nil
+        anchorPredatesKey = false
+    }
+
+    /// Whether `heldAnchor` was taken before the key now being handled composed,
+    /// so that what the key commits moves the composition away from it. Not when
+    /// the deactivation arrives inside the key's own writes: that anchor already
+    /// has them behind it.
+    private var anchorPredatesKey = false
+
+    /// The deactivation arrived before its key composed (inside the context
+    /// analysis), so the key is about to write. Settle now what the host did
+    /// with the syllable meanwhile, as a later settling would: a host that moved
+    /// to another field must not have the old field's syllable continued in it.
+    /// The deactivation itself stays held.
+    func reconcileHeldDeactivationBeforeComposing() {
+        guard hostMayDropEdits else { return }
+        if reconcileHeldPreedit(since: heldAnchor) {
+            // The key starts afresh wherever the host is now; the old place
+            // says nothing about it.
+            heldAnchor = nil
+        }
+        anchorPredatesKey = true
+    }
+
+    /// The key has composed. If it committed a syllable on the way, the anchor
+    /// no longer says where the composition sits, and nothing can say instead:
+    /// a host taking edits has it one syllable on, a host dropping them has it
+    /// where it was, and reading the host back cannot tell those from a host
+    /// that ended the composition itself or reports late. Without an anchor the
+    /// field is taken to be the one typed in, which is what is known.
+    func forgetHeldAnchor(movedBy committed: String) {
+        defer { anchorPredatesKey = false }
+        guard anchorPredatesKey, !committed.isEmpty else { return }
+        heldAnchor = nil
     }
 
     /// Where the composition meets the host's text: the start of the marked text,
@@ -268,8 +344,11 @@ final class InputSession: @unchecked Sendable {
             location = marked.location
         } else {
             let selection = client.selectedRange()
-            location = selection.location != NSNotFound && selection.location < 10_000_000
-                ? selection.location : NSNotFound
+            location = selection.location
+        }
+        // A host can report anything; the arithmetic below must not overflow on it.
+        guard (0..<DirectInsertionPlanner.maxReasonableLocation).contains(location) else {
+            return HostAnchor(location: NSNotFound, textBefore: nil)
         }
         return HostAnchor(location: location, textBefore: text(before: location, length: Self.anchorContextLength))
     }
@@ -340,7 +419,8 @@ final class InputSession: @unchecked Sendable {
     ///   back a mark of ours that landed there): the field it was typed in can no
     ///   longer be reached through this client, and hosts commit the marked text
     ///   of a field they leave. The caller ends the session as a real deactivation.
-    func resumeAfterHeldDeactivation(since anchor: HostAnchor?) -> Bool {
+    func resumeAfterHeldDeactivation() -> Bool {
+        let anchor = heldAnchor
         hostMayDropEdits = false
         guard composesInMarkedText else { return true }
         let preedit = composer.preeditForDisplay
@@ -366,18 +446,28 @@ final class InputSession: @unchecked Sendable {
     /// usual finalize commits the syllable: when the host committed it itself or
     /// moved to another field, end the composition here instead, so the finalize
     /// has nothing left to type twice or into the wrong field.
-    func settleHeldDeactivation(since anchor: HostAnchor?) {
+    func settleHeldDeactivation() {
+        let anchor = heldAnchor
         hostMayDropEdits = false
-        guard composesInMarkedText else { return }
+        reconcileHeldPreedit(since: anchor)
+    }
+
+    /// - Returns: whether the composition ended here, the host having committed
+    ///   it or moved on to another field.
+    @discardableResult
+    private func reconcileHeldPreedit(since anchor: HostAnchor?) -> Bool {
+        guard composesInMarkedText else { return false }
         switch heldPreedit(composer.preeditForDisplay, since: anchor) {
         case .shown, .lost:
-            break
+            return false
         case .committedByHost:
             DebugLogger.log("InputSession: the host committed the preedit itself; nothing left to finalize")
             _ = composer.flushCommitString()
+            return true
         case .otherField(let ourMarkThere):
             DebugLogger.log("InputSession: the client now fronts another field; dropping the composition")
             dropComposition(clearingMark: ourMarkThere)
+            return true
         }
     }
 

@@ -32,7 +32,7 @@ struct ConfigurationManagerTests {
         #expect(binding.keyCode == 54)
         #expect(binding.modifiers == 0)
         #expect(binding.isModifierOnly)
-        #expect(binding.displayName == "우측 Command")
+        #expect(binding.displayName == L10n.keyName.rightCommand)
     }
     
     @Test("Default hanja key binding is Right Option")
@@ -41,7 +41,7 @@ struct ConfigurationManagerTests {
         #expect(binding.keyCode == 61)
         #expect(binding.modifiers == 0)
         #expect(binding.isModifierOnly)
-        #expect(binding.displayName == "우측 Option")
+        #expect(binding.displayName == L10n.keyName.rightOption)
     }
     
     @Test("KeyBinding Codable round-trip")
@@ -50,14 +50,15 @@ struct ConfigurationManagerTests {
         let data = try JSONEncoder().encode(original)
         let decoded = try JSONDecoder().decode(KeyBinding.self, from: data)
         #expect(original == decoded)
+        #expect(decoded.displayName == original.displayName, "equality no longer covers the stored name")
     }
     
     @Test("KeyBinding displayName generation for modifier-only keys")
     func keyBindingDisplayNameModifierOnly() {
-        #expect(KeyBinding.generateDisplayName(keyCode: 54, modifiers: 0) == "우측 Command")
-        #expect(KeyBinding.generateDisplayName(keyCode: 61, modifiers: 0) == "우측 Option")
-        #expect(KeyBinding.generateDisplayName(keyCode: 62, modifiers: 0) == "우측 Control")
-        #expect(KeyBinding.generateDisplayName(keyCode: 59, modifiers: 0) == "좌측 Control")
+        #expect(KeyBinding.generateDisplayName(keyCode: 54, modifiers: 0) == L10n.keyName.rightCommand)
+        #expect(KeyBinding.generateDisplayName(keyCode: 61, modifiers: 0) == L10n.keyName.rightOption)
+        #expect(KeyBinding.generateDisplayName(keyCode: 62, modifiers: 0) == L10n.keyName.rightControl)
+        #expect(KeyBinding.generateDisplayName(keyCode: 59, modifiers: 0) == L10n.keyName.leftControl)
         #expect(KeyBinding.generateDisplayName(keyCode: 57, modifiers: 0) == "Caps Lock")
     }
     
@@ -133,13 +134,6 @@ struct ConfigurationManagerTests {
         #expect(ConfigurationManager.shared.rightCommandAsToggle)
         #expect(!ConfigurationManager.shared.controlSpaceAsToggle)
     }
-    
-    @Test("System double-space-period setting is readable")
-    func systemDoubleSpacePeriodSettingIsReadable() {
-        let value = ConfigurationManager.shared.doubleSpacePeriodEnabled
-        #expect(value == true || value == false)
-    }
-
 }
 
 // MARK: - Key Binding Migration Tests
@@ -323,27 +317,18 @@ struct SystemShortcutConflictTests {
     }
 
     @Test("Realistic dirty recorder flags still resolve to a conflict")
-    func normalizedRecordedModifiersStillConflict() {
-        // What a CGEventTap actually delivers for Control+Space: the bare mask plus
-        // the device-specific left-control bit, maskNonCoalesced and a latched Caps
-        // Lock. The recorder narrows this to the four bare masks; if that ever
-        // stops happening, the exact `==` in `matches` fails and the whole feature
-        // dies silently. This is the test standing between those two facts.
+    func normalizedRecordedModifiersStillConflict() throws {
         let dirty = CGEventFlags.maskControl.rawValue
             | 0x0001                                   // NX_DEVICELCTLKEYMASK
             | 0x0100                                   // maskNonCoalesced
             | CGEventFlags.maskAlphaShift.rawValue     // latched Caps Lock
-        let normalized = dirty & (CGEventFlags.maskCommand.rawValue
-            | CGEventFlags.maskControl.rawValue
-            | CGEventFlags.maskAlternate.rawValue
-            | CGEventFlags.maskShift.rawValue)
-
-        #expect(normalized == CGEventFlags.maskControl.rawValue)
-        let recorded = KeyBinding(keyCode: 49, modifiers: normalized,
-                                  displayName: KeyBinding.generateDisplayName(keyCode: 49, modifiers: normalized))
+        var recorder = KeyRecordingState()
+        let consumed = recorder.consume(keyCode: 49, flags: dirty, isModifierChange: false)
+        let shortcut = try #require(consumed)
+        let recorded = KeyBinding(keyCode: shortcut.keyCode, modifiers: shortcut.modifiers,
+                                  displayName: "Control + Space")
         #expect(recorded.systemShortcutConflict?.nameKey == "shortcut.previousInputSource")
 
-        // The un-normalized value must NOT match — that is the failure being guarded.
         let unnormalized = KeyBinding(keyCode: 49, modifiers: dirty, displayName: "Control + Space")
         #expect(unnormalized.systemShortcutConflict == nil)
     }

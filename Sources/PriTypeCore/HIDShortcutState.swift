@@ -123,11 +123,12 @@ struct HIDShortcutState {
             pendingToggle = nil
             toggleTap.interrupt()
         }
-        // A combo needs exactly its modifiers, as on the CGEventTap path: ⌃Space
-        // must not take ⌃⌥Space or ⌃⌘Space from macOS.
+        // An ordinary key needs exactly its modifiers, as on the CGEventTap path:
+        // ⌃Space must not take ⌃⌥Space from macOS, nor a lone F5 take ⌘F5. A
+        // modifier key is bound alone, and is itself among the held modifiers.
         func matches(_ binding: KeyBinding) -> Bool {
             HIDKeyMapping.usages[binding.keyCode] == usage
-                && (binding.modifiers == 0 || flags == binding.modifiers)
+                && (binding.isModifierKey || flags == binding.modifiers)
         }
         if toggleEnabled && matches(toggle) {
             if toggle.isModifierKey && trigger == .tapAlone {

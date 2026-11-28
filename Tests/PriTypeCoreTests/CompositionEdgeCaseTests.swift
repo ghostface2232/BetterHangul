@@ -186,10 +186,10 @@ struct CompositionEdgeCaseTests {
         #expect(delegate.insertedTexts.contains("가"), "Tab should commit composition")
     }
     
-    // MARK: - Escape Commits Composition
+    // MARK: - Escape Cancels Composition
     
-    @Test("Escape clears or commits composition")
-    func escapeHandlesComposition() {
+    @Test("Escape cancels composition without committing")
+    func escapeCancelsComposition() {
         let (composer, delegate) = makeComposer()
         _ = composer.handle(TestEventFactory.keyEvent(char: "r", keyCode: 15)!, delegate: delegate)
         _ = composer.handle(TestEventFactory.keyEvent(char: "k", keyCode: 40)!, delegate: delegate)
@@ -198,8 +198,8 @@ struct CompositionEdgeCaseTests {
         let escEvent = TestEventFactory.keyEvent(char: "\u{1B}", keyCode: KeyCode.escape)!
         _ = composer.handle(escEvent, delegate: delegate)
         
-        // After ESC, composition should be cleared (either committed or cancelled)
         #expect(delegate.markedText.isEmpty, "Escape should clear marked text")
+        #expect(delegate.insertedTexts.isEmpty, "Escape should not commit text")
     }
     
     // MARK: - Helper

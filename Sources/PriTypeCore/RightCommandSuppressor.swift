@@ -251,13 +251,13 @@ public final class RightCommandSuppressor: Sendable {
         }
         state.tapThread = thread
 
-        // The hand-over from IOKit, at the last moment and not before: the
-        // fallback keeps watching the keys until the tap is ready to, so a press
-        // in between is seen by exactly one of them — never by neither (a gap
-        // while the tap was being prepared) nor by both (a double toggle). The
-        // close is a blocking IPC to hidd, and it runs under this lock; that is
-        // safe only because the tap is still disabled, so no keystroke is
-        // waiting on this lock yet.
+        // The hand-over from IOKit, at the last moment and not before, so that
+        // no press is ever seen by both (a double toggle). One can be seen by
+        // neither: HID values are delivered on the main run loop, which this
+        // call holds, and whatever is queued when the fallback stops is dropped
+        // — a few milliseconds, once per retry. The close is a blocking IPC to
+        // hidd, and it runs under this lock; that is safe only because the tap
+        // is still disabled, so no keystroke is waiting on this lock yet.
         IOKitManager.shared.stop()
         CGEvent.tapEnable(tap: tap, enable: true)
         
@@ -545,36 +545,26 @@ public final class RightCommandSuppressor: Sendable {
                 state.commandDownAwaitingKey = nil
                 state.onCommandDown?(commandDown)
             }
-            // Regular key (non-modifier) as toggle — single key or combo
-            if priTypeToggleEnabled && keyCode == toggleBinding.keyCode && !toggleBinding.isModifierKey {
-                if toggleBinding.isModifierOnly {
-                    if isAutorepeat { return nil }
-                    // Single regular key as toggle (e.g., F13, Caps Lock via keyDown)
-                    DebugLogger.log("RightCommandSuppressor: Regular key toggle (\(toggleBinding.displayName)) - TOGGLE")
-                    triggerToggle(state, event)
-                    return nil
-                } else {
-                    // Combo toggle (e.g., Control+Space, Option+G)
-                    let requiredFlags = CGEventFlags(rawValue: toggleBinding.modifiers)
-                    if Self.hasExactModifiers(flags: event.flags, required: requiredFlags) {
-                        if isAutorepeat { return nil }
-                        DebugLogger.log("RightCommandSuppressor: Combo toggle (\(toggleBinding.displayName)) - TOGGLE triggered")
-                        triggerToggle(state, event)
-                        return nil
-                    }
-                }
+            // Regular key (non-modifier) as toggle — a single key (F13) or a combo
+            // (Control+Space). Exactly its modifiers either way: a lone F5 must
+            // not take ⌘F5 from macOS any more than ⌃Space takes ⌃⌥Space.
+            if priTypeToggleEnabled && keyCode == toggleBinding.keyCode && !toggleBinding.isModifierKey
+                && Self.hasExactModifiers(flags: event.flags, required: CGEventFlags(rawValue: toggleBinding.modifiers)) {
+                if isAutorepeat { return nil }
+                DebugLogger.log("RightCommandSuppressor: Key toggle (\(toggleBinding.displayName)) - TOGGLE")
+                triggerToggle(state, event)
+                return nil
             }
             
             // Regular key (non-modifier) as hanja — single key or combo
             // A matching toggle already returned above. Sharing a physical key is
             // valid when the two bindings require different modifiers.
-            if priTypeHanjaEnabled && keyCode == hanjaBinding.keyCode && !hanjaBinding.isModifierKey {
-                if hanjaBinding.isModifierOnly || Self.hasExactModifiers(flags: event.flags, required: CGEventFlags(rawValue: hanjaBinding.modifiers)) {
-                    if isAutorepeat { return nil }
-                    DebugLogger.log("RightCommandSuppressor: Regular key hanja (\(hanjaBinding.displayName)) - HANJA")
-                    triggerHanjaLookup(state, event)
-                    return nil
-                }
+            if priTypeHanjaEnabled && keyCode == hanjaBinding.keyCode && !hanjaBinding.isModifierKey
+                && Self.hasExactModifiers(flags: event.flags, required: CGEventFlags(rawValue: hanjaBinding.modifiers)) {
+                if isAutorepeat { return nil }
+                DebugLogger.log("RightCommandSuppressor: Key hanja (\(hanjaBinding.displayName)) - HANJA")
+                triggerHanjaLookup(state, event)
+                return nil
             }
             
             // A modifier whose press PriType swallowed never went down as far as
