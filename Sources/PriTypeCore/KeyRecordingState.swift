@@ -19,7 +19,8 @@ struct KeyRecordingState {
             if keyCode == 57 {
                 // The UI explicitly rejects Caps Lock in favour of macOS switching.
                 candidate = RecordedKey(keyCode: keyCode, modifiers: 0)
-            } else if ModifierKeyState.isDown(keyCode, flags: flags) {
+            } else if ModifierKeyState.isPressed(keyCode, flags: flags,
+                                                 wasDown: heldModifiers.contains(keyCode)) {
                 if heldModifiers.insert(keyCode).inserted {
                     singleModifier = heldModifiers.count == 1 ? keyCode : nil
                 }
