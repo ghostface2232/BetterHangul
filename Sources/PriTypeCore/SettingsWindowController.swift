@@ -1444,7 +1444,8 @@ struct KeyRecorderRow: View {
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { event in
             guard KeyRecordingSessions.shared.owns(owner) else { return event }
             if let recorded = recordingState.consume(keyCode: Int64(event.keyCode),
-                flags: UInt64(event.modifierFlags.rawValue), isModifierChange: event.type == .flagsChanged) {
+                flags: UInt64(event.modifierFlags.rawValue), isModifierChange: event.type == .flagsChanged,
+                isRepeat: event.type == .keyDown && event.isARepeat) {
                 receiveBinding(keyCode: recorded.keyCode, modifiers: recorded.modifiers)
             }
             return nil

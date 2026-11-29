@@ -97,11 +97,12 @@ enum ModifierKeyState {
     /// and a flagsChanged of `key` is a transition of `key`: a press when it was
     /// up, a release (with the other side still held) when it was down. A repeat
     /// is neither — Parsec marks a held key's repeated downs as autorepeat — so it
-    /// keeps the key down.
+    /// leaves the key as it was: a repeat of a press this monitor never saw (it
+    /// started mid-hold) is the app's, not a new press.
     static func isPressed(_ key: Int64, flags: UInt64, wasDown: Bool, isRepeat: Bool = false) -> Bool {
         guard isSideless(key, flags: flags) else { return isDown(key, flags: flags) }
         guard flags & sharedMask(for: key) != 0 else { return false }
-        return !wasDown || isRepeat
+        return isRepeat ? wasDown : !wasDown
     }
 
     /// Whether `key` may still be down, for reconciling a recorded press against

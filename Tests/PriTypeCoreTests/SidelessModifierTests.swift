@@ -80,6 +80,14 @@ struct SidelessModifierTests {
         #expect(actions.snapshot == ["toggle", "toggle"])
     }
 
+    @Test("A repeat of a press the tap never saw is the app's, and so is its release")
+    func repeatWithoutRecordedPress() throws {
+        let (tap, actions) = makeTap()
+        #expect(!send(tap, .flagsChanged, try posted(54, flags: Self.command, repeat: true)))
+        #expect(!send(tap, .flagsChanged, try posted(54, flags: 0, keyDown: false)))
+        #expect(actions.snapshot.isEmpty)
+    }
+
     @Test("Releasing Right Command while Left Command stays down is a release")
     func releaseWithOtherSideHeld() throws {
         let (tap, actions) = makeTap()
@@ -128,5 +136,14 @@ struct SidelessModifierTests {
         #expect(state.consume(keyCode: 54, flags: Self.command, isModifierChange: true) == nil)
         #expect(state.consume(keyCode: 54, flags: 0, isModifierChange: true)
                 == KeyRecordingState.RecordedKey(keyCode: 54, modifiers: 0))
+    }
+
+    @Test("A held side-less modifier's repeats do not end a combination being recorded")
+    func recordingThroughRepeats() {
+        var state = KeyRecordingState()
+        #expect(state.consume(keyCode: 55, flags: Self.command, isModifierChange: true) == nil)
+        #expect(state.consume(keyCode: 55, flags: Self.command, isModifierChange: true, isRepeat: true) == nil)
+        #expect(state.consume(keyCode: 49, flags: Self.command, isModifierChange: false)
+                == KeyRecordingState.RecordedKey(keyCode: 49, modifiers: Self.command))
     }
 }

@@ -402,7 +402,8 @@ public final class RightCommandSuppressor: Sendable {
         if state.isRecordingKey {
             if type == .flagsChanged || type == .keyDown {
                 if let recorded = state.recordingState.consume(keyCode: keyCode, flags: event.flags.rawValue,
-                                                         isModifierChange: type == .flagsChanged) {
+                                                         isModifierChange: type == .flagsChanged,
+                                                         isRepeat: Self.isAutorepeat(event)) {
                     let callback = state.onKeyRecorded
                     DispatchQueue.main.async { callback?(recorded.keyCode, recorded.modifiers) }
                 }
