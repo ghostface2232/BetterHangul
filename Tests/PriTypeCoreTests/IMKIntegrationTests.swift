@@ -21,6 +21,72 @@ struct IMKIntegrationTests {
         return (harness, field)
     }
 
+    @Test func ownerlessSystemSelectionReachesNextField() {
+        let (harness, previous) = start()
+        defer { harness.finish() }
+        harness.blur()
+        harness.systemSelects(.english, on: previous)
+        let next = harness.makeField()
+        harness.systemSelects(.english, on: next)
+        harness.focus(next)
+        harness.type("r")
+        #expect(next.client.text == "r")
+    }
+
+    @Test func duplicateDoesNotDrainPendingToggle() {
+        let (harness, field) = start()
+        defer { harness.finish() }
+        let coordinator = InputModeCoordinator.shared
+        coordinator.notePassedKey(keyCode: 15, at: harness.clock)
+        harness.wait(0.01)
+        coordinator.notePassedKey(keyCode: 40, at: harness.clock)
+        harness.wait(0.01)
+        harness.toggleFromKeyMonitor()
+        let first = harness.makeEvent(typing: "r")
+        #expect(field.controller.handle(first, client: field.client))
+        #expect(field.controller.handle(first, client: field.client))
+        harness.type("k")
+        #expect(field.client.text == "가")
+    }
+
+    @Test func hanjaClickKeepsDirectSyllableOnce() {
+        let restore = Self.enableDirectInsertion()
+        defer { restore() }
+        let (harness, field) = start()
+        defer { harness.finish() }
+        harness.type("gks")
+        #expect(field.client.markedText == nil)
+        harness.pressHanjaKey()
+        #expect(harness.candidates.isVisible)
+        field.client.placeCaret(at: 0)
+        harness.candidates.clickOutside()
+        #expect(field.client.text == "한")
+        #expect(!PriTypeInputController.sharedComposer.hasActiveComposition)
+    }
+
+    @Test("Closing Hanja without a choice under direct insertion keeps the word for the next lookup")
+    func hanjaEscapeKeepsDirectWordInBuffer() {
+        let restore = Self.enableDirectInsertion()
+        defer { restore() }
+        let (harness, field) = start()
+        defer { harness.finish() }
+        harness.type("gksrnr")
+        harness.pressHanjaKey()
+        #expect(harness.candidates.isVisible)
+        _ = harness.press(.escape)
+        #expect(field.client.text == "한국")
+        #expect(PriTypeInputController.sharedComposer.localTextBuffer == "한국")
+    }
+
+    @Test func backspaceInFigmaSkipsRangedRewrite() {
+        let (harness, _) = start()
+        defer { harness.finish() }
+        let field = figmaField(harness)
+        field.client.showOtherField("한".decomposedStringWithCanonicalMapping)
+        harness.press(.backspace)
+        #expect(field.client.text == "하".decomposedStringWithCanonicalMapping)
+    }
+
     // MARK: Commit order
 
     @Test("Typing composes in place, commits each syllable before marking the next, and space commits")

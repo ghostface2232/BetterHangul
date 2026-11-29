@@ -602,9 +602,9 @@ public class HangulComposer: @unchecked Sendable {
         if bundleId != lastInputBundleId || client !== lastInputClient {
             localTextBuffer = ""
             forgetKeyHistory()
+            lastInputBundleId = bundleId
+            lastInputClient = client
         }
-        lastInputBundleId = bundleId
-        lastInputClient = client
     }
 
     /// Whether the buffer was typed in `client` of the app `bundleId`.
@@ -831,7 +831,14 @@ public class HangulComposer: @unchecked Sendable {
                 if let client = PriTypeInputController.sharedController?.currentClient,
                    ObjectIdentifier(client as AnyObject) == snapshotClientID,
                    let adapter = PriTypeInputController.sharedController?.currentAdapter {
-                    self.commitComposition(delegate: adapter)
+                    if let direct = adapter as? DirectInsertionAdapter, !direct.requiresMarkedTextFinalize {
+                        // Already real text: settle the engine without writing it
+                        // again, but keep it in the buffer as a commit would.
+                        if let syllable = self.engine.flush() { self.appendToBuffer(String(syllable)) }
+                        direct.resetPreeditTracking()
+                    } else {
+                        self.commitComposition(delegate: adapter)
+                    }
                 }
                 DebugLogger.log("Hanja: Dismissed")
             },

@@ -316,12 +316,13 @@ public final class InputModeCoordinator: @unchecked Sendable {
     /// Run the due prefix of the queue without recording anything about keystrokes.
     private func runPendingActions(before keyTime: TimeInterval?) {
         let due = pendingActions.withLock { pending -> [PendingAction] in
-            guard let keyTime else {
+            guard !pending.isEmpty else { return [] }
+            let count = keyTime.map { time in pending.prefix { $0.eventTime < time }.count } ?? pending.count
+            if count == pending.count {
                 defer { pending.removeAll() }
                 return pending
             }
             // Pending actions arrive in key order, so the due ones are a prefix.
-            let count = pending.prefix { $0.eventTime < keyTime }.count
             defer { pending.removeFirst(count) }
             return Array(pending.prefix(count))
         }

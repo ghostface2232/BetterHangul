@@ -58,6 +58,10 @@ public enum L10n {
         public static var disabledByHanjaOff: String { localized("keyBinding.disabledByHanjaOff") }
         public static var recording: String { localized("keyBinding.recording") }
         public static var conflictRestored: String { localized("keyBinding.conflictRestored") }
+        public static var hanjaSameAsToggle: String { localized("keyBinding.hanjaSameAsToggle") }
+        public static var recordingHint: String { localized("keyBinding.recordingHint") }
+        public static var recordingRejected: String { localized("keyBinding.recordingRejected") }
+        public static var resetToDefault: String { localized("keyBinding.resetToDefault") }
         public static var capsLockStatusTitle: String { localized("keyBinding.capsLockStatusTitle") }
         public static var capsLockStatusOn: String { localized("keyBinding.capsLockStatusOn") }
         public static var capsLockStatusOff: String { localized("keyBinding.capsLockStatusOff") }
@@ -95,6 +99,7 @@ public enum L10n {
     public enum menu {
         public static var settings: String { localized("menu.settings") }
         public static var about: String { localized("menu.about") }
+        public static var accessibilityNeeded: String { localized("menu.accessibilityNeeded") }
     }
 
     // MARK: - App
@@ -146,6 +151,7 @@ public enum L10n {
         public static var accessibilityGranted: String { localized("system.accessibilityGranted") }
         public static var accessibilityRequest: String { localized("system.accessibilityRequest") }
         public static var accessibilitySubtitle: String { localized("system.accessibilitySubtitle") }
+        public static var accessibilityMissing: String { localized("system.accessibilityMissing") }
         public static var inputMonitoring: String { localized("system.inputMonitoring") }
         public static var inputMonitoringSubtitle: String { localized("system.inputMonitoringSubtitle") }
         public static var openSystemSettings: String { localized("system.openSystemSettings") }
@@ -174,6 +180,9 @@ public enum L10n {
         public static var addButton: String { localized("exclusions.addButton") }
         public static var removeButton: String { localized("exclusions.removeButton") }
         public static var empty: String { localized("exclusions.empty") }
+        public static var runningApps: String { localized("exclusions.runningApps") }
+        public static var noRunningApps: String { localized("exclusions.noRunningApps") }
+        public static var chooseApp: String { localized("exclusions.chooseApp") }
     }
 
     // MARK: - Settings Panes

@@ -76,6 +76,10 @@ public final class RightCommandSuppressor: Sendable {
         var lastHanjaTriggerTime: DispatchTime = .init(uptimeNanoseconds: 0)
         /// Track Control state for Control+Space
         var controlIsDown = false
+        /// Modifier keys seen going down in events with no side bits (a remote
+        /// host's): their flags cannot say which side of a pair is held, so
+        /// stripping a swallowed one would otherwise take its partner's bit too.
+        var sidelessHeld: Set<Int64> = []
         /// When ⌘ went down, while the next key decides whether it is the
         /// Hanja chord or a shortcut (see `onCommandDown`).
         var commandDownAwaitingKey: TimeInterval?
@@ -297,6 +301,7 @@ public final class RightCommandSuppressor: Sendable {
         state.toggleTap.interrupt()
         state.hanjaModifierIsDown = false
         state.controlIsDown = false
+        state.sidelessHeld.removeAll()
         state.commandDownAwaitingKey = nil
         DebugLogger.log("RightCommandSuppressor: Stopped")
     }
@@ -365,6 +370,7 @@ public final class RightCommandSuppressor: Sendable {
         }
 
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+        Self.trackSidelessModifiers(state, type: type, keyCode: keyCode, event: event)
         let config = ConfigurationManager.shared
         let toggleBinding = toggle ?? config.toggleKeyBinding
         let hanjaBinding = hanja ?? config.hanjaKeyBinding
@@ -383,7 +389,8 @@ public final class RightCommandSuppressor: Sendable {
         if excluded && !state.isRecordingKey {
             let swallow = Self.endsSwallowedPress(state, type: type, keyCode: keyCode,
                                                   flags: event.flags.rawValue, toggle: toggleBinding,
-                                                  hanja: hanjaBinding, trigger: toggleTrigger)
+                                                  hanja: hanjaBinding, trigger: toggleTrigger,
+                                                  isRepeat: Self.isAutorepeat(event))
             return swallow ? nil : Unmanaged.passUnretained(event)
         }
         let priTypeToggleEnabled = (toggleEnabled ?? !config.capsLockInputSourceSwitchEnabled) && !excluded
@@ -401,7 +408,8 @@ public final class RightCommandSuppressor: Sendable {
         if state.isRecordingKey {
             if type == .flagsChanged || type == .keyDown {
                 if let recorded = state.recordingState.consume(keyCode: keyCode, flags: event.flags.rawValue,
-                                                         isModifierChange: type == .flagsChanged) {
+                                                         isModifierChange: type == .flagsChanged,
+                                                         isRepeat: Self.isAutorepeat(event)) {
                     let callback = state.onKeyRecorded
                     DispatchQueue.main.async { callback?(recorded.keyCode, recorded.modifiers) }
                 }
@@ -423,8 +431,10 @@ public final class RightCommandSuppressor: Sendable {
             // A ⌘ bound as the Hanja key starts no shortcut: it opens and closes
             // the candidates. With a ⌘ chord as the Hanja key (⌘H), ⌘ alone does
             // not say which it starts, so the next key decides.
-            if (keyCode == 54 || keyCode == 55) && !isHanjaModifier
-                && ModifierKeyState.isDown(keyCode, flags: flags.rawValue) {
+            // Not on a repeat: a held ⌘'s repeats (a remote host marks them)
+            // would commit the syllable typed while the toggle key is held.
+            if (keyCode == 54 || keyCode == 55) && !isHanjaModifier && !Self.isAutorepeat(event)
+                && ModifierKeyState.mayBeDown(keyCode, flags: flags.rawValue) {
                 if priTypeHanjaEnabled && !hanjaBinding.isModifierKey
                     && CGEventFlags(rawValue: hanjaBinding.modifiers).contains(.maskCommand) {
                     state.commandDownAwaitingKey = Self.eventTime(of: event)
@@ -442,7 +452,9 @@ public final class RightCommandSuppressor: Sendable {
             
             // Dynamic toggle key — modifier key, single-key binding
             if priTypeToggleEnabled && toggleBinding.isModifierKey && toggleBinding.isModifierOnly && keyCode == toggleBinding.keyCode {
-                let isPressed = ModifierKeyState.isDown(keyCode, flags: flags.rawValue)
+                let isPressed = ModifierKeyState.isPressed(keyCode, flags: flags.rawValue,
+                                                           wasDown: state.toggleModifierIsDown,
+                                                           isRepeat: Self.isAutorepeat(event))
 
                 if toggleTrigger == .tapAlone {
                     // The modifier stays a modifier, so both edges reach the app.
@@ -482,7 +494,9 @@ public final class RightCommandSuppressor: Sendable {
             
             // Dynamic hanja key — modifier key, single-key binding (only if different from toggle key)
             if isHanjaModifier {
-                let isPressed = ModifierKeyState.isDown(keyCode, flags: flags.rawValue)
+                let isPressed = ModifierKeyState.isPressed(keyCode, flags: flags.rawValue,
+                                                           wasDown: state.hanjaModifierIsDown,
+                                                           isRepeat: Self.isAutorepeat(event))
                 
                 if isPressed {
                     // Swallowed every time, like the toggle key's press above.
@@ -530,7 +544,7 @@ public final class RightCommandSuppressor: Sendable {
             // still never reach the app — but act only on the first press. Each
             // binding checks this after it has matched, so an unrelated held key
             // is delivered normally.
-            let isAutorepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+            let isAutorepeat = Self.isAutorepeat(event)
             // ⌘ held for a key that is not the Hanja chord: a shortcut after all.
             // Reported now, it can reach a Chromium host after the key, which
             // then drops the shortcut: the price of a ⌘ chord as the Hanja key.
@@ -573,12 +587,12 @@ public final class RightCommandSuppressor: Sendable {
             // candidate instead of typing ⌥1 (¡). Before the candidate routing,
             // which leaves every modifier chord to the app.
             if priTypeToggleEnabled && toggleTrigger == .press && state.toggleModifierIsDown && toggleBinding.isModifierKey {
-                event.flags = Self.removing(toggleBinding.keyCode, from: event.flags)
+                event.flags = Self.removing(toggleBinding.keyCode, from: event.flags, held: state.sidelessHeld)
                 DebugLogger.log("RightCommandSuppressor: Key with toggle modifier - stripped modifier (normal input)")
             }
             if priTypeHanjaEnabled && state.hanjaModifierIsDown && hanjaBinding.isModifierKey
                 && hanjaBinding.isModifierOnly && hanjaBinding.keyCode != toggleBinding.keyCode {
-                event.flags = Self.removing(hanjaBinding.keyCode, from: event.flags)
+                event.flags = Self.removing(hanjaBinding.keyCode, from: event.flags, held: state.sidelessHeld)
             }
 
             // Candidate keys while the Hanja window is up. Routed here rather than
@@ -607,6 +621,12 @@ public final class RightCommandSuppressor: Sendable {
         }
         
         return Unmanaged.passUnretained(event)
+    }
+
+    /// Whether the window server (or the process that posted the event) marked
+    /// it as a repeat of a held key.
+    private static func isAutorepeat(_ event: CGEvent) -> Bool {
+        event.getIntegerValueField(.keyboardEventAutorepeat) != 0
     }
 
     /// Tell the owner a keystroke is on its way to the app (see `onKeyPassed`).
@@ -645,17 +665,21 @@ public final class RightCommandSuppressor: Sendable {
     /// must toggle.
     private static func endsSwallowedPress(_ state: State, type: CGEventType, keyCode: Int64, // swiftlint:disable:this function_parameter_count
                                            flags: UInt64, toggle: KeyBinding, hanja: KeyBinding,
-                                           trigger: ToggleTrigger) -> Bool {
+                                           trigger: ToggleTrigger, isRepeat: Bool) -> Bool {
         state.toggleTap.interrupt()
         if trigger != .press { state.toggleModifierIsDown = false }
         if type == .flagsChanged {
-            let pressed = ModifierKeyState.isDown(keyCode, flags: flags)
+            // Only a recorded press reaches these, so each key was down.
             if state.toggleModifierIsDown && keyCode == toggle.keyCode {
-                if !pressed { state.toggleModifierIsDown = false }
+                if !ModifierKeyState.isPressed(keyCode, flags: flags, wasDown: true, isRepeat: isRepeat) {
+                    state.toggleModifierIsDown = false
+                }
                 return true
             }
             if state.hanjaModifierIsDown && keyCode == hanja.keyCode {
-                if !pressed { state.hanjaModifierIsDown = false }
+                if !ModifierKeyState.isPressed(keyCode, flags: flags, wasDown: true, isRepeat: isRepeat) {
+                    state.hanjaModifierIsDown = false
+                }
                 return true
             }
         }
@@ -667,23 +691,45 @@ public final class RightCommandSuppressor: Sendable {
     /// Never sets one — see the keyDown path.
     private static func forgetReleased(_ state: State, toggle: KeyBinding, hanja: KeyBinding,
                                        flags: UInt64, hanjaEnabled: Bool) {
-        if !ModifierKeyState.isDown(toggle.keyCode, flags: flags) {
+        if !ModifierKeyState.mayBeDown(toggle.keyCode, flags: flags) {
             state.toggleModifierIsDown = false
         }
-        if !hanjaEnabled || !ModifierKeyState.isDown(hanja.keyCode, flags: flags) {
+        if !hanjaEnabled || !ModifierKeyState.mayBeDown(hanja.keyCode, flags: flags) {
             state.hanjaModifierIsDown = false
         }
     }
 
     /// `flags` without the modifier of `keyCode`: its side's device bit, and the
-    /// shared bit too unless the other side's key is also down.
-    private static func removing(_ keyCode: Int64, from flags: CGEventFlags) -> CGEventFlags {
+    /// shared bit too unless the other side's key is also down — by its side bit,
+    /// or, without side bits, by `held` (`trackSidelessModifiers`).
+    private static func removing(_ keyCode: Int64, from flags: CGEventFlags,
+                                 held: Set<Int64> = []) -> CGEventFlags {
         var newFlags = flags
         newFlags.remove(CGEventFlags(rawValue: ModifierKeyState.mask(for: keyCode)))
-        if !ModifierKeyState.isDown(ModifierKeyState.opposite(keyCode), flags: flags.rawValue) {
+        let opposite = ModifierKeyState.opposite(keyCode)
+        if !ModifierKeyState.isDown(opposite, flags: flags.rawValue) && !held.contains(opposite) {
             newFlags.remove(modifierMask(for: keyCode))
         }
         return newFlags
+    }
+
+    /// Follow every modifier key through events without side bits, and forget
+    /// one once its shared bit is gone from any event.
+    private static func trackSidelessModifiers(_ state: State, type: CGEventType, keyCode: Int64,
+                                               event: CGEvent) {
+        guard type == .flagsChanged || type == .keyDown else { return }
+        let flags = event.flags.rawValue
+        if !state.sidelessHeld.isEmpty {
+            state.sidelessHeld = state.sidelessHeld.filter { flags & ModifierKeyState.sharedMask(for: $0) != 0 }
+        }
+        guard type == .flagsChanged, ModifierKeyState.mask(for: keyCode) != 0,
+              ModifierKeyState.isSideless(keyCode, flags: flags) else { return }
+        if ModifierKeyState.isPressed(keyCode, flags: flags, wasDown: state.sidelessHeld.contains(keyCode),
+                                      isRepeat: isAutorepeat(event)) {
+            state.sidelessHeld.insert(keyCode)
+        } else {
+            state.sidelessHeld.remove(keyCode)
+        }
     }
 
     /// Whether a combo binding's modifiers are exactly the ones held. A superset

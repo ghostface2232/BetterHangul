@@ -58,6 +58,12 @@ struct ConfigurationManagerTests {
         #expect(KeyBinding.generateDisplayName(keyCode: 54, modifiers: 0) == L10n.keyName.rightCommand)
         #expect(KeyBinding.generateDisplayName(keyCode: 61, modifiers: 0) == L10n.keyName.rightOption)
         #expect(KeyBinding.generateDisplayName(keyCode: 62, modifiers: 0) == L10n.keyName.rightControl)
+        // Every bare function key the recorder accepts has a name, not "Key(n)".
+        for (keyCode, name) in [(106, "F16"), (64, "F17"), (79, "F18"), (80, "F19"), (90, "F20")] {
+            #expect(KeyBinding.generateDisplayName(keyCode: Int64(keyCode), modifiers: 0) == name)
+        }
+        #expect(KeyBinding.generateDisplayName(keyCode: 83, modifiers: CGEventFlags.maskControl.rawValue)
+                == "Control + Keypad 1")
         #expect(KeyBinding.generateDisplayName(keyCode: 59, modifiers: 0) == L10n.keyName.leftControl)
         #expect(KeyBinding.generateDisplayName(keyCode: 57, modifiers: 0) == "Caps Lock")
     }

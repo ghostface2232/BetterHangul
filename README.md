@@ -160,7 +160,7 @@ swift Tools/sign_update.swift generate-key
 
 # 릴리스 워크플로가 하는 일과 같은 서명·검증
 UPDATE_SIGNING_KEY="<개인키>" swift Tools/sign_update.swift sign \
-    --pkg PriTypeV2_Release.pkg --version 2.9.6 --minimum-system-version 14.0
+    --pkg PriTypeV2_Release.pkg --version 2.10.0 --minimum-system-version 14.0
 swift Tools/sign_update.swift verify --pkg PriTypeV2_Release.pkg --public-key "<공개키>"
 ```
 

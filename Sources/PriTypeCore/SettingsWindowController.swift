@@ -70,6 +70,15 @@ public class SettingsWindowController: NSObject {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Opens the settings window on `pane`, whether or not it is already open.
+    @MainActor
+    func showSettings(pane: SettingsPane) {
+        Self.pendingPane = pane
+        showSettings()
+        Self.pendingPane = nil
+        NotificationCenter.default.post(name: .priTypeShowPane, object: pane)
+    }
+
     /// Opens the settings window on the update pane and checks for an update.
     ///
     /// Reached from the update notification: the user asked about an update, so
@@ -88,6 +97,8 @@ public class SettingsWindowController: NSObject {
 extension Notification.Name {
     /// Asks an open settings view to show the update pane and check for updates.
     static let priTypeShowUpdatePane = Notification.Name("com.pritype.showUpdatePane")
+    /// Asks an open settings view to show the pane in the notification's object.
+    static let priTypeShowPane = Notification.Name("com.pritype.showPane")
 }
 
 extension SettingsWindowController: NSWindowDelegate {
@@ -127,6 +138,7 @@ struct SettingsView: View {
     // Polls for the accessibility grant while the window is open. Stored so it can
     // be replaced on repeated taps and invalidated when the view disappears.
     @State private var accessibilityPollTimer: Timer?
+    @State private var inputMonitoringPollTimer: Timer?
 
     // Disable-default-English (ABC) action state (restored 2.6.5 feature)
     @State private var removeABCStatus: RemoveABCStatus = .idle
@@ -138,6 +150,11 @@ struct SettingsView: View {
 
     // Apps that must keep the toggle/hanja keys for themselves (remote desktop, VMs).
     @State private var excludedApps: [ExcludedApp] = []
+    /// Built when the window opens and when an app launches or quits, not on
+    /// every render: a Menu's items are evaluated with the view, not on opening.
+    @State private var addableRunningApps: [ExcludedApp] = []
+    /// The one open "Choose Another App" panel, so a second click brings it forward.
+    @State private var appPanel: NSOpenPanel?
 
     /// Where the update pane is in the check → download → install sequence.
     private enum UpdateStatus: Equatable {
@@ -195,7 +212,15 @@ struct SettingsView: View {
                     Section {
                         ForEach(group) { pane in
                             Label {
-                                Text(pane.title)
+                                HStack {
+                                    Text(pane.title)
+                                    if pane == .system && !isAccessibilityGranted {
+                                        Spacer()
+                                        Image(systemName: "exclamationmark.triangle.fill")
+                                            .foregroundStyle(.orange)
+                                            .accessibilityLabel(L10n.system.accessibilityMissing)
+                                    }
+                                }
                             } icon: {
                                 SettingsPaneIcon(pane: pane, size: 20)
                             }
@@ -242,6 +267,15 @@ struct SettingsView: View {
             refreshCapsLockSwitchState()
             checkAccessibility()
         }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in
+            reloadAddableRunningApps()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in
+            reloadAddableRunningApps()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .priTypeShowPane)) { notification in
+            if let pane = notification.object as? SettingsPane { selection = pane }
+        }
         // Sent when the update notification is clicked. The user asked about an
         // update, so the pane checks rather than waiting to be asked again.
         .onReceive(NotificationCenter.default.publisher(for: .priTypeShowUpdatePane)) { _ in
@@ -270,7 +304,9 @@ struct SettingsView: View {
                 isRestoringKeyBinding = false
                 return
             }
-            if newValue == hanjaKeyBinding {
+            // With Hanja off its key is an ordinary key again, free to take; the
+            // footer says so if Hanja is turned back on with both the same.
+            if hanjaEnabled && newValue == hanjaKeyBinding {
                 showRestoredConflict()
                 isRestoringKeyBinding = true
                 toggleKeyBinding = ConfigurationManager.shared.toggleKeyBinding
@@ -331,6 +367,11 @@ struct SettingsView: View {
             removeABCStatus = .idle
             accessibilityPollTimer?.invalidate()
             accessibilityPollTimer = nil
+            inputMonitoringPollTimer?.invalidate()
+            inputMonitoringPollTimer = nil
+            // Its completion writes to this view's state, which is gone.
+            appPanel?.cancel(nil)
+            appPanel = nil
         }
     }
 
@@ -346,8 +387,33 @@ struct SettingsView: View {
         }
     }
 
+    /// Shown above the key settings while Accessibility is missing: without it
+    /// neither key is seen at all, and nothing else on these panes says so.
+    @ViewBuilder
+    private var accessibilityMissingBanner: some View {
+        if !isAccessibilityGranted {
+            Section {
+                LabeledContent {
+                    Button(L10n.system.openSystemSettings) { requestAccessibility() }
+                } label: {
+                    Label {
+                        SettingsRowLabel(
+                            title: L10n.system.accessibilityMissing,
+                            subtitle: L10n.system.accessibilitySubtitle
+                        )
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                    }
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private var switchingPane: some View {
+        accessibilityMissingBanner
+
         Section {
             LabeledContent {
                 StatusLabel(
@@ -376,6 +442,7 @@ struct SettingsView: View {
                 isDisabled: capsLockSwitchEnabled,
                 disabledReason: L10n.keyBinding.disabledByCapsLock,
                 valueOverride: capsLockSwitchEnabled ? L10n.keyBinding.managedByMacOS : nil,
+                defaultBinding: .defaultToggle,
                 onCapsLockBlocked: { showCapsLockBlocked(forHanja: false) }
             )
 
@@ -392,6 +459,8 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var hanjaPane: some View {
+        accessibilityMissingBanner
+
         Section {
             Toggle(isOn: $hanjaEnabled) {
                 SettingsRowLabel(
@@ -406,6 +475,7 @@ struct SettingsView: View {
                 isDisabled: !hanjaEnabled,
                 disabledReason: L10n.keyBinding.disabledByHanjaOff,
                 valueOverride: nil,
+                defaultBinding: .defaultHanja,
                 onCapsLockBlocked: { showCapsLockBlocked(forHanja: true) }
             )
         } footer: {
@@ -431,7 +501,30 @@ struct SettingsView: View {
 
             HStack {
                 Spacer()
-                Button(L10n.exclusions.addButton) { addExcludedApp() }
+                // A remote-desktop or VM window often belongs to a helper app
+                // nested inside another bundle, which the open panel cannot
+                // reach; while the session is open it is simply running.
+                Menu(L10n.exclusions.addButton) {
+                    let running = addableRunningApps
+                    Section(L10n.exclusions.runningApps) {
+                        if running.isEmpty {
+                            Text(L10n.exclusions.noRunningApps)
+                        }
+                        ForEach(running) { app in
+                            Button {
+                                addExcludedBundleIDs([app.bundleID])
+                            } label: {
+                                if let icon = app.icon {
+                                    Image(nsImage: icon)
+                                }
+                                Text(app.displayName)
+                            }
+                        }
+                    }
+                    Divider()
+                    Button(L10n.exclusions.chooseApp) { addExcludedApp() }
+                }
+                .fixedSize()
             }
         } footer: {
             SettingsFootnote(L10n.exclusions.subtitle)
@@ -594,8 +687,17 @@ struct SettingsView: View {
     @ViewBuilder
     private var keyBindingNotes: some View {
         let warnings = systemShortcutWarnings
-        if hasKeyConflict || !warnings.isEmpty {
+        if hasKeyConflict || hanjaSharesToggleKey || !warnings.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
+                // The toggle wins a key both are bound to, so the Hanja key does nothing.
+                if hanjaSharesToggleKey {
+                    Label(
+                        L10n.keyBinding.hanjaSameAsToggle,
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .foregroundStyle(.orange)
+                }
+
                 if hasKeyConflict {
                     Label(
                         L10n.keyBinding.conflictRestored,
@@ -846,6 +948,12 @@ struct SettingsView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: item)
     }
 
+    private var hanjaSharesToggleKey: Bool {
+        // Not relaxed when Caps Lock owns switching: the event tap still leaves a
+        // Hanja modifier that is also the toggle key to the app.
+        hanjaEnabled && hanjaKeyBinding == toggleKeyBinding
+    }
+
     /// Warnings for bindings that shadow a well-known macOS shortcut.
     ///
     /// Deduplicated so binding both keys to the same shortcut family does not
@@ -889,6 +997,19 @@ struct SettingsView: View {
             NSWorkspace.shared.open(url)
         }
         inputMonitoringAccess = IOKitManager.inputMonitoringAccess()
+        // The answer comes later, from the prompt or from System Settings beside
+        // this window, which does not make it inactive and refresh on return.
+        inputMonitoringPollTimer?.invalidate()
+        let pollDeadline = Date().addingTimeInterval(120)
+        inputMonitoringPollTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { timer in
+            let access = IOKitManager.inputMonitoringAccess()
+            if access == .granted || Date() >= pollDeadline {
+                timer.invalidate()
+            }
+            DispatchQueue.main.async {
+                self.inputMonitoringAccess = access
+            }
+        }
     }
 
     /// Disable the default English (ABC) keyboard input source so PriType alone
@@ -956,9 +1077,14 @@ struct SettingsView: View {
 
     private func reloadExcludedApps() {
         excludedApps = ConfigurationManager.shared.toggleExcludedBundleIDs.map(ExcludedApp.init(bundleID:))
+        reloadAddableRunningApps()
     }
 
     private func addExcludedApp() {
+        if let appPanel {
+            appPanel.makeKeyAndOrderFront(nil)
+            return
+        }
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
@@ -967,17 +1093,43 @@ struct SettingsView: View {
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.prompt = L10n.exclusions.addButton
 
-        guard panel.runModal() == .OK else { return }
+        // Not `runModal()`: this process is the input method, and a modal run
+        // loop on its main thread holds back key delivery to every app.
+        appPanel = panel
+        panel.begin { response in
+            appPanel = nil
+            guard response == .OK else { return }
+            // Resolve each pick to a bundle ID; a chosen file without one cannot be
+            // matched against the frontmost app, so it is skipped rather than stored.
+            addExcludedBundleIDs(panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier })
+        }
+    }
 
-        // Resolve each pick to a bundle ID; a chosen file without one cannot be
-        // matched against the frontmost app, so it is skipped rather than stored.
+    private func addExcludedBundleIDs(_ bundleIDs: [String]) {
         var updated = ConfigurationManager.shared.toggleExcludedBundleIDs
-        for url in panel.urls {
-            guard let bundleID = Bundle(url: url)?.bundleIdentifier else { continue }
+        for bundleID in bundleIDs {
             updated = ToggleExclusionPolicy.adding(bundleID, to: updated)
         }
         ConfigurationManager.shared.toggleExcludedBundleIDs = updated
         reloadExcludedApps()
+    }
+
+    /// Apps with a window of their own that are running and not yet excluded.
+    private func reloadAddableRunningApps() {
+        // Matched as the policy matches them, or an entry differing only in case
+        // would be offered and then silently not added.
+        let excluded = Set(ConfigurationManager.shared.toggleExcludedBundleIDs.map(ToggleExclusionPolicy.normalize))
+        let ownID = Bundle.main.bundleIdentifier
+        var seen = Set<String>()
+        addableRunningApps = NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
+            .compactMap { app -> ExcludedApp? in
+                guard let bundleID = app.bundleIdentifier, bundleID != ownID,
+                      !excluded.contains(ToggleExclusionPolicy.normalize(bundleID)),
+                      seen.insert(bundleID).inserted else { return nil }
+                return ExcludedApp(bundleID: bundleID, displayName: app.localizedName, icon: app.icon)
+            }
+            .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
     }
 
     private func removeExcludedApp(_ app: ExcludedApp) {
@@ -990,7 +1142,12 @@ struct SettingsView: View {
 
     private func requestAccessibility() {
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        let _ = AXIsProcessTrustedWithOptions(options)
+        // macOS prompts once per app; launch already asked, so after a dismissal
+        // or a denial the prompt shows nothing and only System Settings can grant it.
+        if !AXIsProcessTrustedWithOptions(options),
+           let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
 
         // Poll for the grant while the window is open. Replace any in-flight poll
         // so repeated taps don't stack timers, and stop after a bounded window so
@@ -1228,44 +1385,29 @@ struct KeyRecorderRow: View {
     let isDisabled: Bool
     let disabledReason: String?
     let valueOverride: String?
+    /// Offered as a one-click reset while the binding differs from it.
+    let defaultBinding: KeyBinding
     let onCapsLockBlocked: () -> Void
 
     @State private var isRecording = false
+    /// The last key pressed while recording could not be bound.
+    @State private var rejectedKey = false
     @State private var recordingOwner = UUID()
     @State private var monitor: Any?
     @State private var pulseAnimation = false
 
     var body: some View {
         LabeledContent {
-            Button(action: {
-                guard !isDisabled else { return }
-                if isRecording {
-                    stopRecording()
-                } else {
-                    startRecording()
+            HStack(spacing: 8) {
+                if !isRecording && !isDisabled && valueOverride == nil && binding != defaultBinding {
+                    Button(L10n.keyBinding.resetToDefault) { binding = defaultBinding }
+                        .buttonStyle(.borderless)
+                        .help(defaultBinding.localizedDisplayName)
                 }
-            }) {
-                HStack(spacing: 6) {
-                    if isRecording {
-                        Circle()
-                            .fill(.red)
-                            .frame(width: 6, height: 6)
-                            .scaleEffect(pulseAnimation ? 1.3 : 0.8)
-                            .opacity(pulseAnimation ? 0.6 : 1.0)
-                            .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: pulseAnimation)
-
-                        Text(L10n.keyBinding.recording)
-                    } else {
-                        Text(valueOverride ?? binding.localizedDisplayName)
-                            .lineLimit(1)
-                    }
-                }
-                .frame(minWidth: 96)
+                recorderButton
             }
-            .tint(isRecording ? Color.accentColor : nil)
-            .buttonStyle(.bordered)
         } label: {
-            SettingsRowLabel(title: label, subtitle: isDisabled ? disabledReason : nil)
+            SettingsRowLabel(title: label, subtitle: subtitle)
         }
         .disabled(isDisabled)
         .onChange(of: isDisabled) { _, disabled in
@@ -1284,6 +1426,42 @@ struct KeyRecorderRow: View {
         }
     }
 
+    private var subtitle: String? {
+        if isDisabled { return disabledReason }
+        guard isRecording else { return nil }
+        return rejectedKey ? L10n.keyBinding.recordingRejected : L10n.keyBinding.recordingHint
+    }
+
+    private var recorderButton: some View {
+        Button(action: {
+            guard !isDisabled else { return }
+            if isRecording {
+                stopRecording()
+            } else {
+                startRecording()
+            }
+        }) {
+            HStack(spacing: 6) {
+                if isRecording {
+                    Circle()
+                        .fill(.red)
+                        .frame(width: 6, height: 6)
+                        .scaleEffect(pulseAnimation ? 1.3 : 0.8)
+                        .opacity(pulseAnimation ? 0.6 : 1.0)
+                        .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: pulseAnimation)
+
+                    Text(L10n.keyBinding.recording)
+                } else {
+                    Text(valueOverride ?? binding.localizedDisplayName)
+                        .lineLimit(1)
+                }
+            }
+            .frame(minWidth: 96)
+        }
+        .tint(isRecording ? Color.accentColor : nil)
+        .buttonStyle(.bordered)
+    }
+
     @State private var recordingState = KeyRecordingState()
 
     private func startRecording() {
@@ -1291,6 +1469,7 @@ struct KeyRecorderRow: View {
         KeyRecordingSessions.shared.begin(owner: owner) { stopRecording() }
         recordingOwner = owner
         isRecording = true
+        rejectedKey = false
         pulseAnimation = true
         recordingState = KeyRecordingState()
 
@@ -1305,7 +1484,11 @@ struct KeyRecorderRow: View {
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { event in
             guard KeyRecordingSessions.shared.owns(owner) else { return event }
             if let recorded = recordingState.consume(keyCode: Int64(event.keyCode),
-                flags: UInt64(event.modifierFlags.rawValue), isModifierChange: event.type == .flagsChanged) {
+                flags: UInt64(event.modifierFlags.rawValue), isModifierChange: event.type == .flagsChanged,
+                // NSEvent.isARepeat is for key events only; a modifier's repeat
+                // (Parsec marks them) is on the underlying CGEvent.
+                isRepeat: event.type == .flagsChanged
+                    && event.cgEvent?.getIntegerValueField(.keyboardEventAutorepeat) ?? 0 != 0) {
                 receiveBinding(keyCode: recorded.keyCode, modifiers: recorded.modifiers)
             }
             return nil
@@ -1323,7 +1506,11 @@ struct KeyRecorderRow: View {
         let relevant = modifiers & (CGEventFlags.maskCommand.rawValue | CGEventFlags.maskControl.rawValue | CGEventFlags.maskAlternate.rawValue | CGEventFlags.maskShift.rawValue)
         let candidate = KeyBinding(keyCode: keyCode, modifiers: relevant,
             displayName: KeyBinding.generateDisplayName(keyCode: keyCode, modifiers: relevant))
-        guard candidate.isSafeGlobalBinding else { NSSound.beep(); return }
+        guard candidate.isSafeGlobalBinding else {
+            NSSound.beep()
+            rejectedKey = true
+            return
+        }
         binding = candidate
         stopRecording()
     }
@@ -1352,12 +1539,23 @@ struct KeyRecorderRow: View {
 struct ExcludedApp: Identifiable, Equatable {
     let bundleID: String
     let displayName: String
+    /// Menu-sized, for the running-app list; the excluded list shows none.
+    var icon: NSImage?
 
     var id: String { bundleID }
 
     init(bundleID: String) {
         self.bundleID = bundleID
         self.displayName = Self.resolveDisplayName(for: bundleID) ?? bundleID
+    }
+
+    init(bundleID: String, displayName: String?, icon: NSImage?) {
+        self.bundleID = bundleID
+        self.displayName = displayName ?? Self.resolveDisplayName(for: bundleID) ?? bundleID
+        if let icon, let sized = icon.copy() as? NSImage {
+            sized.size = NSSize(width: 16, height: 16)
+            self.icon = sized
+        }
     }
 
     private static func resolveDisplayName(for bundleID: String) -> String? {

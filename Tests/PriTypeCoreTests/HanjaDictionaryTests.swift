@@ -31,7 +31,7 @@ struct HanjaDictionaryTests {
         #expect(dictionary.entries(for: "가").map(\.hanja) == ["可", "家", "加"])
         #expect(dictionary.entries(for: "가").map(\.meaning) == ["옳을 가", "집 가", "더할 가"])
         #expect(dictionary.entries(for: "가나").map(\.hanja) == ["假那"])
-        #expect(dictionary.entries(for: "가나").first?.meaning == "")
+        #expect(dictionary.entries(for: "가나").first?.meaning.isEmpty == true)
         #expect(dictionary.entries(for: "가나다").first?.hangul == "가나다")
         #expect(dictionary.entries(for: "각").map(\.hanja) == ["各"])
         #expect(dictionary.entries(for: "나").map(\.hanja) == ["那"])
@@ -65,7 +65,10 @@ struct HanjaDictionaryTests {
         let dictionary = try HanjaDictionary(data: HanjaDictionary.compile(source: Self.sample))
         let decomposed = "가".decomposedStringWithCanonicalMapping
         #expect(decomposed.unicodeScalars.count == 2)
-        #expect(dictionary.entries(for: decomposed).count == 3)
+        #expect(dictionary.entries(for: "가").count == 3)
+        let entries = dictionary.entries(for: decomposed)
+        #expect(entries.count == 3)
+        #expect(entries.allSatisfy { $0.hangul.utf8.elementsEqual(decomposed.utf8) })
     }
 
     @Test("The leading comment block is kept as the notice")

@@ -120,7 +120,7 @@ class BaseClientAdapter: NSObject, HangulComposerDelegate {
 
     /// Engine-tuned attributes for the composition preedit (effective only on
     /// macOS versions that honor IME attributes — see `PreeditUnderline`).
-    let preeditAttributes: [NSAttributedString.Key: Any]
+    let preeditAttributes: CFDictionary
 
     /// The delivery mode this adapter implements. Used by `InputSession` to detect
     /// when the resolved policy no longer matches the live adapter (e.g. the
@@ -186,7 +186,7 @@ class BaseClientAdapter: NSObject, HangulComposerDelegate {
     init(client: IMKTextInput, bundleId: String) {
         self.client = client
         self.bundleId = bundleId
-        self.preeditAttributes = PreeditUnderline.attributes(forBundleId: bundleId)
+        self.preeditAttributes = PreeditUnderline.attributes(forBundleId: bundleId) as CFDictionary
     }
 
     func insertText(_ text: String) {
@@ -309,7 +309,7 @@ class BaseClientAdapter: NSObject, HangulComposerDelegate {
     }
 
     func precomposeSyllableBeforeCursor(followsBackspace: Bool) {
-        guard !precomposeIsHopeless else { return }
+        guard !ClientCompatibilityPolicy.dropsRangedEdits(bundleId: bundleId), !precomposeIsHopeless else { return }
         let previous = lastPrecomposed
         lastPrecomposed = nil
 
@@ -374,6 +374,20 @@ class BaseClientAdapter: NSObject, HangulComposerDelegate {
 
 /// Standard adapter with invisible-underline marked text for composition display
 final class MarkedTextAdapter: BaseClientAdapter {
+    // The renderer is fixed for the session. Only retain individual preedit glyphs.
+    private var glyphs: [Unicode.Scalar: NSAttributedString] = [:]
+
+    private func attributedPreedit(_ text: String) -> NSAttributedString {
+        guard let scalar = text.unicodeScalars.first, text.utf8.count == scalar.utf8.count else {
+            return CFAttributedStringCreate(nil, text as CFString, preeditAttributes) as NSAttributedString
+        }
+        if let glyph = glyphs[scalar] { return glyph }
+        let glyph = CFAttributedStringCreate(nil, text as CFString, preeditAttributes) as NSAttributedString
+        if glyphs.count == 128 { glyphs.removeAll(keepingCapacity: true) }
+        glyphs[scalar] = glyph
+        return glyph
+    }
+
     override func setMarkedText(_ text: String) {
         // Canonical marked-text protocol, matching Apple's own input methods:
         // set the marked text directly with replacementRange = NSNotFound (an
@@ -382,7 +396,7 @@ final class MarkedTextAdapter: BaseClientAdapter {
         // non-canonical path (clearing via insertText("") over an explicit marked
         // range) left native hosts like KakaoTalk in an inconsistent composition
         // state — a stranded/underlined preedit that never committed on focus loss.
-        let attributed = NSAttributedString(string: text, attributes: preeditAttributes)
+        let attributed = attributedPreedit(text)
         client.setMarkedText(
             attributed,
             selectionRange: NSRange(location: text.utf16.count, length: 0),
@@ -501,7 +515,7 @@ final class DirectInsertionAdapter: BaseClientAdapter {
         _ text: String,
         replacing replacementRange: NSRange = NSRange(location: NSNotFound, length: NSNotFound)
     ) {
-        let attributed = NSAttributedString(string: text, attributes: preeditAttributes)
+        let attributed = CFAttributedStringCreate(nil, text as CFString, preeditAttributes) as NSAttributedString
         client.setMarkedText(
             attributed,
             selectionRange: NSRange(location: text.utf16.count, length: 0),
@@ -545,6 +559,7 @@ final class DirectInsertionAdapter: BaseClientAdapter {
             return
 
         case .markedFallback:
+            if text.isEmpty { resetPreeditTracking() }
             renderMarkedFallback(text)
             return
         }

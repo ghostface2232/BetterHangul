@@ -203,6 +203,30 @@ public struct KeyBinding: Codable, Equatable, Sendable {
         case 105: keyName = "F13"
         case 107: keyName = "F14"
         case 113: keyName = "F15"
+        case 106: keyName = "F16"
+        case 64:  keyName = "F17"
+        case 79:  keyName = "F18"
+        case 80:  keyName = "F19"
+        case 90:  keyName = "F20"
+        // Keypad
+        case 82: keyName = "Keypad 0"
+        case 83: keyName = "Keypad 1"
+        case 84: keyName = "Keypad 2"
+        case 85: keyName = "Keypad 3"
+        case 86: keyName = "Keypad 4"
+        case 87: keyName = "Keypad 5"
+        case 88: keyName = "Keypad 6"
+        case 89: keyName = "Keypad 7"
+        case 91: keyName = "Keypad 8"
+        case 92: keyName = "Keypad 9"
+        case 65: keyName = "Keypad ."
+        case 67: keyName = "Keypad *"
+        case 69: keyName = "Keypad +"
+        case 71: keyName = "Keypad Clear"
+        case 75: keyName = "Keypad /"
+        case 76: keyName = "Keypad Enter"
+        case 78: keyName = "Keypad -"
+        case 81: keyName = "Keypad ="
         // Letter keys (QWERTY layout)
         case 0:  keyName = "A"
         case 11: keyName = "B"
@@ -782,6 +806,8 @@ final class PolledPreference: Sendable {
         var generation: UInt64 = 0
     }
 
+    private static var uptime: TimeInterval { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) * 1e-9 }
+
     private let state = Guarded(State())
     private let read: @Sendable () -> Bool
     private let interval: TimeInterval
@@ -816,7 +842,7 @@ final class PolledPreference: Sendable {
     /// Settings, so a keystroke's worth of lag is not something they can see.
     var value: Bool {
         let outcome: (answer: Bool, refreshFrom: UInt64?) = state.withLock { state in
-            let now = ProcessInfo.processInfo.systemUptime
+            let now = Self.uptime
 
             // Nothing has been read yet, so there is no cache to answer from. This
             // one read is synchronous — it is the cost the caller pays today, once
@@ -836,7 +862,7 @@ final class PolledPreference: Sendable {
         if let startedAt = outcome.refreshFrom {
             Self.refreshQueue.async { [self] in
                 let fresh = read()
-                let readAt = ProcessInfo.processInfo.systemUptime
+                let readAt = Self.uptime
                 state.withLock { state in
                     state.refreshing = false
                     // A synchronous refresh or a write superseded this read.
@@ -853,7 +879,7 @@ final class PolledPreference: Sendable {
     func refresh() -> Bool {
         let generation = state.withLock { $0.generation }
         let fresh = read()
-        let readAt = ProcessInfo.processInfo.systemUptime
+        let readAt = Self.uptime
         state.withLock { state in
             guard state.generation == generation else { return }
             state.generation &+= 1

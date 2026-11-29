@@ -17,6 +17,10 @@
 "keyBinding.disabledByHanjaOff" = "한자 변환이 꺼져 있어 비활성화됨";
 "keyBinding.recording" = "키를 입력하세요...";
 "keyBinding.conflictRestored" = "같은 키는 사용할 수 없습니다. 기존 설정으로 복원했습니다.";
+"keyBinding.hanjaSameAsToggle" = "한자키가 전환키와 같아 동작하지 않습니다. 다른 키를 지정하세요.";
+"keyBinding.recordingHint" = "수정키 하나, F1~F20, 또는 ⌘·⌃·⌥와 조합한 키를 사용할 수 있습니다. Esc로 취소합니다.";
+"keyBinding.recordingRejected" = "이 키는 사용할 수 없습니다. F1~F20이 아닌 키는 ⌘·⌃·⌥와 함께 눌러야 합니다.";
+"keyBinding.resetToDefault" = "기본값 복원";
 "keyBinding.capsLockStatusTitle" = "Caps Lock 입력 소스 전환";
 "keyBinding.capsLockStatusOn" = "켜짐";
 "keyBinding.capsLockStatusOff" = "꺼짐";
@@ -79,6 +83,7 @@
 "system.accessibilityGranted" = "허용됨";
 "system.accessibilityRequest" = "권한 요청";
 "system.accessibilitySubtitle" = "우측 ⌘·⌥ 같은 전환키와 한자키를 감지하는 데 필요합니다.";
+"system.accessibilityMissing" = "손쉬운 사용 권한이 없어 전환키와 한자키가 동작하지 않습니다";
 "system.inputMonitoring" = "입력 모니터링 권한";
 "system.inputMonitoringSubtitle" = "기본 키 감지가 멈췄을 때 대신 쓰는 경로에 필요합니다.";
 "system.openSystemSettings" = "시스템 설정 열기";
@@ -93,6 +98,9 @@
 "exclusions.addButton" = "앱 추가…";
 "exclusions.removeButton" = "제거";
 "exclusions.empty" = "제외된 앱이 없습니다";
+"exclusions.runningApps" = "실행 중인 앱";
+"exclusions.noRunningApps" = "추가할 앱이 없습니다";
+"exclusions.chooseApp" = "다른 앱 선택…";
 
 /* System Shortcut Conflicts */
 "shortcut.conflictWarning" = "macOS의 “%@” 단축키와 겹칩니다. PriType이 먼저 받으므로 시스템 설정에서 그 단축키를 바꾸는 것이 좋습니다.";
@@ -124,3 +132,4 @@
 /* Input menu */
 "menu.settings" = "PriType 설정…";
 "menu.about" = "PriType 정보";
+"menu.accessibilityNeeded" = "손쉬운 사용 권한 필요…";

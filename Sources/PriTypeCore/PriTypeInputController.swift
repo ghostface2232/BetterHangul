@@ -143,6 +143,7 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
     /// Some hosts deliver a key before activation, or deactivate the previous
     /// controller after the new one is already composing.
     private func claimActiveController() {
+        if Self.sharedController === self, pendingSystemMode == nil { return }
         if let previous = Self.sharedController, previous !== self {
             previous.leaveComposition()
             previous.session?.disarmFocusLossFinalizer()
@@ -158,8 +159,8 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
             // The key history belongs to the field that typed it, and web fields
             // share one client: a reactivation may be another field.
             composer.forgetKeyHistory()
+            Self.sharedController = self
         }
-        Self.sharedController = self
         if let pending = pendingSystemMode {
             pendingSystemMode = nil
             if let mode = pending.resolve(currentRevision: composer.modeSelectionRevision) {
@@ -184,8 +185,8 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
     ///   Finder that is where desktop and rename field are told apart, by the
     ///   coordinates the field reports once it is actually typed into.
     private func ensureSession(for client: IMKTextInput) -> InputSession {
-        let secureInput = Self.globalSecureInput(for: client)
         if let session, session.matches(client) {
+            let secureInput = session.globalSecureInput
             // Also when a Secure Input warning has come up since the context was
             // analyzed without asking for the attributes the policy then reads:
             // the optimistic default must not stand in for the client's answer.
@@ -201,6 +202,7 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         }
 
         DebugLogger.log("PriTypeInputController: client changed or no session, analyzing (Slow Path)")
+        let secureInput = Self.globalSecureInput(for: client)
         let newSession = replaceSession(client: client, context: ClientContextDetector.analyze(
             client: client, secureInputActive: secureInput))
         syncRomanKeyboardLayout(for: client)
@@ -358,14 +360,14 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         // time, and a stale answer would override a client with a layout they removed.
         guard let layoutID = InputSourceManager.shared.enabledRomanKeyboardLayoutID() else { return }
 
-        let selector = NSSelectorFromString("overrideKeyboardWithKeyboardNamed:")
+        let selector = #selector(IMKTextInput.overrideKeyboard(withKeyboardNamed:))
         let object = client as AnyObject
         guard object.responds(to: selector) else {
             DebugLogger.log("PriTypeInputController: client does not support keyboard override")
             return
         }
 
-        _ = object.perform(selector, with: layoutID)
+        client.overrideKeyboard(withKeyboardNamed: layoutID)
         lastKeyboardOverrideClientID = clientID
         lastKeyboardOverrideTime = now
         DebugLogger.log("PriTypeInputController: override keyboard layout -> \(layoutID)")
@@ -599,9 +601,12 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
             // A real selection: echoes of earlier reports no longer describe anything.
             Self.echoFilter.reset()
 
-            // IMK may send a new controller's mode before activating it, or
-            // finish notifying an old one after focus has moved. Only the owner
-            // mutates the shared engine; pending modes apply on activation/keyDown.
+            // With no owner the engine is idle, and IMK may activate a different
+            // controller next. Only defer while another controller is using it.
+            if Self.sharedController == nil {
+                composer.setInputMode(targetMode)
+                return
+            }
             guard Self.sharedController === self else {
                 pendingSystemMode = DeferredInputMode(mode: targetMode, revision: composer.modeSelectionRevision)
                 return
@@ -774,7 +779,15 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         #if DEBUG
         assert(Thread.isMainThread, "IMK handle must run on main thread")
         #endif
-        guard let event = event, let client = sender as? IMKTextInput else { return false }
+        guard let event else { return false }
+        let client: IMKTextInput
+        if let active = session?.client, sender as AnyObject? === active {
+            client = active
+        } else if let input = sender as? IMKTextInput {
+            client = input
+        } else {
+            return false
+        }
 
         guard event.type == .keyDown else {
             return false
@@ -811,16 +824,6 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         // activation that would have said so: some hosts deliver keys first.
         Self.focusOwnerPolicy.focusDidMove(to: session.context.bundleId, owner: ObjectIdentifier(self))
 
-        // A toggle or Hanja key pressed just before this key may still be waiting
-        // for its hop from the key-monitor thread. Run it now so this key lands in
-        // the new mode or in the candidate window — but only actions pressed before
-        // this key: running a later one would reinterpret a key typed earlier.
-        Signposts.interval(Signposts.keystroke, Signposts.Stage.pendingActions, id: signpostID, recording: recording) {
-            let coordinator = InputModeCoordinator.shared
-            coordinator.applyPendingKeyActions(
-                before: coordinator.pressTime(ofKeyCode: event.keyCode, deliveredAt: event.timestamp))
-        }
-
         // 2. Duplicate-keyDown suppression. Some hosts (observed: KakaoTalk) deliver
         // the same physical keyDown to the IME twice. That double-processes input —
         // notably one backspace decomposing TWO jamo, i.e. a composing syllable
@@ -831,6 +834,16 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
             DebugLogger.logSensitive("PriTypeInputController: dropped duplicate keyDown",
                                      sensitiveContent: "keyCode=\(event.keyCode)")
             return session.lastHandleResult
+        }
+
+        // A toggle or Hanja key pressed just before this key may still be waiting
+        // for its hop from the key-monitor thread. Run it now so this key lands in
+        // the new mode or in the candidate window — but only actions pressed before
+        // this key: running a later one would reinterpret a key typed earlier.
+        Signposts.interval(Signposts.keystroke, Signposts.Stage.pendingActions, id: signpostID, recording: recording) {
+            let coordinator = InputModeCoordinator.shared
+            coordinator.applyPendingKeyActions(
+                before: coordinator.pressTime(ofKeyCode: event.keyCode, deliveredAt: event.timestamp))
         }
 
         #if DEBUG
@@ -856,7 +869,7 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         // separately from the composition it precedes.
         let passThrough = Signposts.interval(Signposts.keystroke, Signposts.Stage.secureInputProbe,
                                             id: signpostID, recording: recording) {
-            shouldPassThroughSecureInput(client: client, context: session.context)
+            shouldPassThroughSecureInput(session: session)
         }
         if passThrough {
             session.discardForSecureInput()
@@ -901,17 +914,20 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         (client as? GlobalSecureInputReporting)?.reportsGlobalSecureInput ?? IsSecureEventInputEnabled()
     }
 
-    private func shouldPassThroughSecureInput(client: IMKTextInput, context: ClientContext) -> Bool {
+    private func shouldPassThroughSecureInput(session: InputSession) -> Bool {
+        let context = session.context
         let bundleId = context.bundleId
-        let isSystemSecureClient = SecureInputPolicy.isSystemSecureClient(bundleId)
-        let hasGlobalSecureInput = Self.globalSecureInput(for: client)
+        let isSystemSecureClient = context.isSystemSecureClient
+        let hasGlobalSecureInput = session.globalSecureInput
+
+        guard hasGlobalSecureInput || isSystemSecureClient else { return false }
 
         // selectedRange is synchronous client IPC. Probe only when it can change the
         // decision: a global secure-input warning. System
         // secure clients are known up front and must not be queried.
         var hasInvalidSelection = false
         if !isSystemSecureClient && hasGlobalSecureInput {
-            hasInvalidSelection = client.selectedRange().location == NSNotFound
+            hasInvalidSelection = session.client.selectedRange().location == NSNotFound
         }
 
         let signals = SecureInputSignals(
@@ -963,6 +979,18 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
     override public func menu() -> NSMenu! {
         let menu = NSMenu()
 
+        // Without Accessibility the toggle and Hanja keys are dead, and this menu
+        // is where a user looks when a key stops working.
+        if !IOKitManager.hasAccessibilityPermission() {
+            let warning = NSMenuItem(title: L10n.menu.accessibilityNeeded,
+                                     action: #selector(openPermissionSettings(_:)), keyEquivalent: "")
+            warning.target = self
+            warning.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill",
+                                    accessibilityDescription: nil)
+            menu.addItem(warning)
+            menu.addItem(NSMenuItem.separator())
+        }
+
         // Settings
         let settingsItem = NSMenuItem(title: L10n.menu.settings, action: #selector(openSettings(_:)), keyEquivalent: "")
         settingsItem.target = self
@@ -982,6 +1010,12 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         DebugLogger.log("Opening settings")
         DispatchQueue.main.async {
             SettingsWindowController.shared.showSettings()
+        }
+    }
+
+    @objc private func openPermissionSettings(_ sender: Any?) {
+        DispatchQueue.main.async {
+            SettingsWindowController.shared.showSettings(pane: .system)
         }
     }
 

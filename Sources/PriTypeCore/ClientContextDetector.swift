@@ -11,6 +11,7 @@ public struct ClientContext: Sendable {
     
     /// Bundle identifier of the client application
     public let bundleId: String
+    let isSystemSecureClient: Bool
     
     /// Whether the client advertises marked-text attributes. Despite the legacy
     /// property name, false does not prove the client cannot accept text.
@@ -42,6 +43,7 @@ public struct ClientContext: Sendable {
         capabilityProbed: Bool = true
     ) {
         self.bundleId = bundleId
+        self.isSystemSecureClient = SecureInputPolicy.isSystemSecureClient(bundleId)
         self.hasTextInputCapability = hasTextInputCapability
         self.capabilityProbed = capabilityProbed
         self.isLikelyDesktopArea = isLikelyDesktopArea
