@@ -19,7 +19,7 @@
 "keyBinding.conflictRestored" = "Cannot use the same key. Restored the previous setting.";
 "keyBinding.hanjaSameAsToggle" = "The Hanja key is the same as the toggle key, so it does nothing. Choose another key.";
 "keyBinding.recordingHint" = "Press one modifier, F1–F20, or a key together with ⌘, ⌃ or ⌥. Press Esc to cancel.";
-"keyBinding.recordingRejected" = "This key can't be used. A typing key needs ⌘, ⌃ or ⌥ with it.";
+"keyBinding.recordingRejected" = "This key can't be used. Keys other than F1–F20 need ⌘, ⌃ or ⌥ with them.";
 "keyBinding.resetToDefault" = "Default";
 "keyBinding.capsLockStatusTitle" = "Caps Lock input-source switch";
 "keyBinding.capsLockStatusOn" = "On";

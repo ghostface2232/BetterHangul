@@ -983,7 +983,7 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         // is where a user looks when a key stops working.
         if !IOKitManager.hasAccessibilityPermission() {
             let warning = NSMenuItem(title: L10n.menu.accessibilityNeeded,
-                                     action: #selector(openSettings(_:)), keyEquivalent: "")
+                                     action: #selector(openPermissionSettings(_:)), keyEquivalent: "")
             warning.target = self
             warning.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill",
                                     accessibilityDescription: nil)
@@ -1010,6 +1010,12 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         DebugLogger.log("Opening settings")
         DispatchQueue.main.async {
             SettingsWindowController.shared.showSettings()
+        }
+    }
+
+    @objc private func openPermissionSettings(_ sender: Any?) {
+        DispatchQueue.main.async {
+            SettingsWindowController.shared.showSettings(pane: .system)
         }
     }
 

@@ -19,7 +19,7 @@
 "keyBinding.conflictRestored" = "같은 키는 사용할 수 없습니다. 기존 설정으로 복원했습니다.";
 "keyBinding.hanjaSameAsToggle" = "한자키가 전환키와 같아 동작하지 않습니다. 다른 키를 지정하세요.";
 "keyBinding.recordingHint" = "수정키 하나, F1~F20, 또는 ⌘·⌃·⌥와 함께 누른 키를 입력하세요. Esc를 누르면 취소합니다.";
-"keyBinding.recordingRejected" = "이 키는 지정할 수 없습니다. 글자 키는 ⌘·⌃·⌥와 함께 눌러야 합니다.";
+"keyBinding.recordingRejected" = "이 키는 지정할 수 없습니다. F1~F20이 아닌 키는 ⌘·⌃·⌥와 함께 눌러야 합니다.";
 "keyBinding.resetToDefault" = "기본값";
 "keyBinding.capsLockStatusTitle" = "Caps Lock 입력 소스 전환";
 "keyBinding.capsLockStatusOn" = "켜짐";

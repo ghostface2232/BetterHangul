@@ -70,6 +70,15 @@ public class SettingsWindowController: NSObject {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Opens the settings window on `pane`, whether or not it is already open.
+    @MainActor
+    func showSettings(pane: SettingsPane) {
+        Self.pendingPane = pane
+        showSettings()
+        Self.pendingPane = nil
+        NotificationCenter.default.post(name: .priTypeShowPane, object: pane)
+    }
+
     /// Opens the settings window on the update pane and checks for an update.
     ///
     /// Reached from the update notification: the user asked about an update, so
@@ -88,6 +97,8 @@ public class SettingsWindowController: NSObject {
 extension Notification.Name {
     /// Asks an open settings view to show the update pane and check for updates.
     static let priTypeShowUpdatePane = Notification.Name("com.pritype.showUpdatePane")
+    /// Asks an open settings view to show the pane in the notification's object.
+    static let priTypeShowPane = Notification.Name("com.pritype.showPane")
 }
 
 extension SettingsWindowController: NSWindowDelegate {
@@ -139,6 +150,11 @@ struct SettingsView: View {
 
     // Apps that must keep the toggle/hanja keys for themselves (remote desktop, VMs).
     @State private var excludedApps: [ExcludedApp] = []
+    /// Built when the window opens and when an app launches or quits, not on
+    /// every render: a Menu's items are evaluated with the view, not on opening.
+    @State private var addableRunningApps: [ExcludedApp] = []
+    /// The one open "Choose Another App" panel, so a second click brings it forward.
+    @State private var appPanel: NSOpenPanel?
 
     /// Where the update pane is in the check → download → install sequence.
     private enum UpdateStatus: Equatable {
@@ -250,6 +266,15 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refreshCapsLockSwitchState()
             checkAccessibility()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in
+            reloadAddableRunningApps()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in
+            reloadAddableRunningApps()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .priTypeShowPane)) { notification in
+            if let pane = notification.object as? SettingsPane { selection = pane }
         }
         // Sent when the update notification is clicked. The user asked about an
         // update, so the pane checks rather than waiting to be asked again.
@@ -921,7 +946,9 @@ struct SettingsView: View {
     }
 
     private var hanjaSharesToggleKey: Bool {
-        hanjaEnabled && !capsLockSwitchEnabled && hanjaKeyBinding == toggleKeyBinding
+        // Not relaxed when Caps Lock owns switching: the event tap still leaves a
+        // Hanja modifier that is also the toggle key to the app.
+        hanjaEnabled && hanjaKeyBinding == toggleKeyBinding
     }
 
     /// Warnings for bindings that shadow a well-known macOS shortcut.
@@ -1047,9 +1074,14 @@ struct SettingsView: View {
 
     private func reloadExcludedApps() {
         excludedApps = ConfigurationManager.shared.toggleExcludedBundleIDs.map(ExcludedApp.init(bundleID:))
+        reloadAddableRunningApps()
     }
 
     private func addExcludedApp() {
+        if let appPanel {
+            appPanel.makeKeyAndOrderFront(nil)
+            return
+        }
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
@@ -1060,7 +1092,9 @@ struct SettingsView: View {
 
         // Not `runModal()`: this process is the input method, and a modal run
         // loop on its main thread holds back key delivery to every app.
+        appPanel = panel
         panel.begin { response in
+            appPanel = nil
             guard response == .OK else { return }
             // Resolve each pick to a bundle ID; a chosen file without one cannot be
             // matched against the frontmost app, so it is skipped rather than stored.
@@ -1078,15 +1112,18 @@ struct SettingsView: View {
     }
 
     /// Apps with a window of their own that are running and not yet excluded.
-    private var addableRunningApps: [ExcludedApp] {
-        let excluded = Set(ConfigurationManager.shared.toggleExcludedBundleIDs)
+    private func reloadAddableRunningApps() {
+        // Matched as the policy matches them, or an entry differing only in case
+        // would be offered and then silently not added.
+        let excluded = Set(ConfigurationManager.shared.toggleExcludedBundleIDs.map(ToggleExclusionPolicy.normalize))
         let ownID = Bundle.main.bundleIdentifier
         var seen = Set<String>()
-        return NSWorkspace.shared.runningApplications
+        addableRunningApps = NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular }
             .compactMap { app -> ExcludedApp? in
                 guard let bundleID = app.bundleIdentifier, bundleID != ownID,
-                      !excluded.contains(bundleID), seen.insert(bundleID).inserted else { return nil }
+                      !excluded.contains(ToggleExclusionPolicy.normalize(bundleID)),
+                      seen.insert(bundleID).inserted else { return nil }
                 return ExcludedApp(bundleID: bundleID, displayName: app.localizedName, icon: app.icon)
             }
             .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }

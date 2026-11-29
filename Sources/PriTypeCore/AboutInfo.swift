@@ -59,6 +59,8 @@ public struct AboutInfo: Sendable {
     @MainActor
     public static func showAlert() {
         NSApp.activate(ignoringOtherApps: true)
+        let centered = NSMutableParagraphStyle()
+        centered.alignment = .center
         NSApp.orderFrontStandardAboutPanel(options: [
             .applicationName: appName,
             .applicationVersion: displayVersion,
@@ -66,7 +68,8 @@ public struct AboutInfo: Sendable {
             .version: "",
             .credits: NSAttributedString(string: "\(description)\n\n\(copyright)", attributes: [
                 .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
-                .foregroundColor: NSColor.labelColor
+                .foregroundColor: NSColor.labelColor,
+                .paragraphStyle: centered
             ])
         ])
     }
