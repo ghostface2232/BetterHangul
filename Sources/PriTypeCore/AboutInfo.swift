@@ -50,16 +50,24 @@ public struct AboutInfo: Sendable {
     
     // MARK: - About Dialog
     
-    /// Shows the standard About dialog
+    /// Shows the standard About panel. Main thread only.
     ///
-    /// Displays a localized about dialog with app name, description, version, and copyright.
-    /// Must be called from main thread only.
+    /// Not a modal alert: this process is the input method, and a modal run loop
+    /// on its main thread holds back IMK's key delivery to every app until the
+    /// alert is closed. An accessory app is also not active when its input-menu
+    /// item is chosen, so the panel would open behind the frontmost window.
     @MainActor
     public static func showAlert() {
-        let alert = NSAlert()
-        alert.messageText = appName
-        alert.informativeText = "\(description)\n\n\(L10n.about.version): \(displayVersion)\n\(copyright)"
-        alert.alertStyle = .informational
-        alert.runModal()
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.orderFrontStandardAboutPanel(options: [
+            .applicationName: appName,
+            .applicationVersion: displayVersion,
+            // Otherwise the panel appends CFBundleVersion after the channel label.
+            .version: "",
+            .credits: NSAttributedString(string: "\(description)\n\n\(copyright)", attributes: [
+                .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+                .foregroundColor: NSColor.labelColor
+            ])
+        ])
     }
 }

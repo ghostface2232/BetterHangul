@@ -17,6 +17,10 @@
 "keyBinding.disabledByHanjaOff" = "Disabled while Hanja conversion is off";
 "keyBinding.recording" = "Press a key...";
 "keyBinding.conflictRestored" = "Cannot use the same key. Restored the previous setting.";
+"keyBinding.hanjaSameAsToggle" = "The Hanja key is the same as the toggle key, so it does nothing. Choose another key.";
+"keyBinding.recordingHint" = "Press one modifier, F1–F20, or a key together with ⌘, ⌃ or ⌥. Press Esc to cancel.";
+"keyBinding.recordingRejected" = "This key can't be used. A typing key needs ⌘, ⌃ or ⌥ with it.";
+"keyBinding.resetToDefault" = "Default";
 "keyBinding.capsLockStatusTitle" = "Caps Lock input-source switch";
 "keyBinding.capsLockStatusOn" = "On";
 "keyBinding.capsLockStatusOff" = "Off";
@@ -79,6 +83,7 @@
 "system.accessibilityGranted" = "Granted";
 "system.accessibilityRequest" = "Request Permission";
 "system.accessibilitySubtitle" = "Needed to detect the toggle and Hanja keys, such as Right ⌘ or ⌥.";
+"system.accessibilityMissing" = "Without Accessibility, the toggle and Hanja keys do nothing";
 "system.inputMonitoring" = "Input Monitoring";
 "system.inputMonitoringSubtitle" = "Needed for the backup path that detects keys when the primary one stops.";
 "system.openSystemSettings" = "Open System Settings";
@@ -93,6 +98,9 @@
 "exclusions.addButton" = "Add App…";
 "exclusions.removeButton" = "Remove";
 "exclusions.empty" = "No excluded apps";
+"exclusions.runningApps" = "Running Apps";
+"exclusions.noRunningApps" = "No running apps to add";
+"exclusions.chooseApp" = "Choose Another App…";
 
 /* System Shortcut Conflicts */
 "shortcut.conflictWarning" = "This overlaps with the macOS shortcut “%@”. PriType receives the key first, so consider changing that shortcut in System Settings.";
@@ -124,3 +132,4 @@
 /* Input menu */
 "menu.settings" = "PriType Settings…";
 "menu.about" = "About PriType";
+"menu.accessibilityNeeded" = "Accessibility Permission Needed…";

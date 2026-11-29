@@ -976,6 +976,18 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
     override public func menu() -> NSMenu! {
         let menu = NSMenu()
 
+        // Without Accessibility the toggle and Hanja keys are dead, and this menu
+        // is where a user looks when a key stops working.
+        if !IOKitManager.hasAccessibilityPermission() {
+            let warning = NSMenuItem(title: L10n.menu.accessibilityNeeded,
+                                     action: #selector(openSettings(_:)), keyEquivalent: "")
+            warning.target = self
+            warning.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill",
+                                    accessibilityDescription: nil)
+            menu.addItem(warning)
+            menu.addItem(NSMenuItem.separator())
+        }
+
         // Settings
         let settingsItem = NSMenuItem(title: L10n.menu.settings, action: #selector(openSettings(_:)), keyEquivalent: "")
         settingsItem.target = self
