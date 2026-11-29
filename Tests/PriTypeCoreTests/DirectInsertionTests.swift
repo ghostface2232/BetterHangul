@@ -171,6 +171,7 @@ struct DirectInsertionSessionTests {
         // no marked text in its document.
         let composer = HangulComposer(configuration: MockConfiguration())
         let client = FakeIMKTextInput()
+        DirectInsertionAdapter.noteReadsBack("com.apple.TextEdit")
         let adapter = DirectInsertionAdapter(client: client, bundleId: "com.apple.TextEdit")
 
         // Commit 가 with a space, then start a fresh syllable on top of it.
@@ -299,6 +300,106 @@ struct DirectInsertionSessionTests {
         #expect(session.finalize(reason: .appDeactivate))
         #expect(client.document == "ㄱ")
         #expect(client.insertCalls.count == 1)
+    }
+}
+
+// MARK: - Hosts that cannot read their text back
+
+/// A terminal as Ghostty's `NSTextInputClient` is: it keeps no document the input
+/// method can see. With no selection it answers (0,0) for the selection and the
+/// marked range and nil for every substring, and it sends whatever `insertText`
+/// hands it to the shell, ignoring the replacement range.
+final class TerminalLikeIMKTextInput: NSObject, IMKTextInput {
+    private(set) var output = ""
+    private(set) var markedText = ""
+
+    func insertText(_ string: Any!, replacementRange: NSRange) {
+        output += (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
+        markedText = ""
+    }
+
+    func setMarkedText(_ string: Any!, selectionRange: NSRange, replacementRange: NSRange) {
+        markedText = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
+    }
+
+    func selectedRange() -> NSRange { NSRange(location: 0, length: 0) }
+    func markedRange() -> NSRange { NSRange(location: 0, length: 0) }
+    func attributedSubstring(from range: NSRange) -> NSAttributedString? { nil }
+    func length() -> Int { 0 }
+    func characterIndex(
+        for point: NSPoint,
+        tracking mappingMode: IMKLocationToOffsetMappingMode,
+        inMarkedRange: UnsafeMutablePointer<ObjCBool>?
+    ) -> Int { 0 }
+    func attributes(
+        forCharacterIndex index: Int,
+        lineHeightRectangle lineRect: UnsafeMutablePointer<NSRect>?
+    ) -> [AnyHashable: Any]? { nil }
+    func validAttributesForMarkedText() -> [Any]! { [] }
+    func overrideKeyboard(withKeyboardNamed keyboardUniqueName: String!) {}
+    func selectMode(_ modeIdentifier: String!) {}
+    func supportsUnicode() -> Bool { true }
+    func bundleIdentifier() -> String! { "com.mitchellh.ghostty" }
+    func windowLevel() -> CGWindowLevel { 0 }
+    func supportsProperty(_ property: TSMDocumentPropertyTag) -> Bool { true }
+    func uniqueClientIdentifierString() -> String! { "terminal-like-client" }
+    func string(from range: NSRange, actualRange: NSRangePointer?) -> String! { nil }
+    func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect { .zero }
+}
+
+@Suite("Direct insertion in hosts that cannot read their text back")
+struct DirectInsertionReadBackTests {
+    private static let hangugeo: [(String, UInt16)] = [
+        ("g", 5), ("k", 40), ("s", 1), ("r", 15), ("n", 45), ("r", 15), ("d", 2), ("j", 38)
+    ]
+
+    @Test("A terminal gets each syllable once, composed as marked text")
+    func terminalGetsMarkedText() {
+        let composer = HangulComposer(configuration: MockConfiguration())
+        let client = TerminalLikeIMKTextInput()
+        let adapter = DirectInsertionAdapter(client: client, bundleId: "com.mitchellh.ghostty")
+        for (char, code) in Self.hangugeo {
+            _ = composer.handle(TestEventFactory.keyEvent(char: char, keyCode: code)!, delegate: adapter)
+        }
+        #expect(client.output == "한국", "got '\(client.output)'")
+        #expect(client.markedText == "어")
+    }
+
+    @Test("An app's first syllable at the start of a field is marked; once read back, the app gets real text")
+    func firstSyllableProvesTheApp() {
+        let bundleId = "com.pritype.test.reads-back-later"
+        let composer = HangulComposer(configuration: MockConfiguration())
+        let client = FakeIMKTextInput()
+        let adapter = DirectInsertionAdapter(client: client, bundleId: bundleId)
+        for (char, code): (String, UInt16) in [("r", 15), ("k", 40), ("r", 15)] {
+            _ = composer.handle(TestEventFactory.keyEvent(char: char, keyCode: code)!, delegate: adapter)
+        }
+        #expect(client.document.isEmpty, "nothing is written before the app reads back")
+        #expect(client.markedText == "각")
+
+        // 각 + ㅏ: 가 is committed, and the 가 in front of the caret reads back.
+        _ = composer.handle(TestEventFactory.keyEvent(char: "k", keyCode: 40)!, delegate: adapter)
+        #expect(client.document == "가가", "got '\(client.document)'")
+        #expect(client.markedText.isEmpty)
+
+        // Another field of the same app gets real text from its first key.
+        let next = FakeIMKTextInput()
+        let nextAdapter = DirectInsertionAdapter(client: next, bundleId: bundleId)
+        _ = composer.handle(TestEventFactory.keyEvent(char: " ", keyCode: KeyCode.space)!, delegate: adapter)
+        _ = composer.handle(TestEventFactory.keyEvent(char: "r", keyCode: 15)!, delegate: nextAdapter)
+        #expect(next.document == "ㄱ")
+        #expect(next.markedText.isEmpty)
+    }
+
+    @Test("Hermes gets real text from its first key, with nothing read back")
+    func hermesNeedsNoReadBack() {
+        // The Hermes ID no other test seeds: this must hold without the memory.
+        let composer = HangulComposer(configuration: MockConfiguration())
+        let client = FakeIMKTextInput()
+        let adapter = DirectInsertionAdapter(client: client, bundleId: "com.nousresearch.hermes.setup")
+        _ = composer.handle(TestEventFactory.keyEvent(char: "r", keyCode: 15)!, delegate: adapter)
+        #expect(client.document == "ㄱ")
+        #expect(client.markedText.isEmpty)
     }
 }
 
@@ -465,6 +566,7 @@ struct DirectInsertionPrecomposeTests {
     @Test("Real-text composition counts as this IME's own output")
     func liveTextIsOwnOutput() {
         let client = FakeTextClient()
+        DirectInsertionAdapter.noteReadsBack("com.pritype.test")
         let adapter = DirectInsertionAdapter(client: client, bundleId: "com.pritype.test")
         adapter.setMarkedText("가")          // written as real text, not marked
         adapter.insertText("가")             // and committed in place
@@ -479,6 +581,7 @@ struct DirectInsertionPrecomposeTests {
     @Test("A rewrite is forgotten once real-text composition writes over the caret")
     func liveTextForgetsTheRewrite() {
         let client = FakeTextClient()
+        DirectInsertionAdapter.noteReadsBack("com.pritype.test")
         let adapter = DirectInsertionAdapter(client: client, bundleId: "com.pritype.test")
         client.insertText("\u{1100}\u{1161}\u{11A8}", replacementRange: NSRange(location: NSNotFound, length: 0))
         adapter.precomposeSyllableBeforeCursor(followsBackspace: false)
