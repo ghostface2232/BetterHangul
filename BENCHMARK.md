@@ -4,7 +4,7 @@
 
 | 항목 | 값 |
 | --- | --- |
-| PriType | v2.9.6 |
+| PriType | v2.10.0 |
 | 빌드 | Release |
 | 배포 타깃 | macOS 14.0+ (`LC_BUILD_VERSION minos 14.0`) |
 | 측정 환경 | Apple M5, 24GB RAM |
