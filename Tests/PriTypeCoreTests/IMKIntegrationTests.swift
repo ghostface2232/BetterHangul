@@ -549,14 +549,14 @@ struct IMKIntegrationTests {
         #expect(calls { _ = $0.keyDown(keyCode: 115, characters: "\u{1}") } == [.insert("가")], "home")
     }
 
-    @Test("Escape drops the composition and is consumed")
-    func escapeCancels() {
+    @Test("Escape keeps the syllable as typed and goes on to the app")
+    func escapeCommits() {
         let (harness, field) = start()
         defer { harness.finish() }
         harness.type("gk")
-        #expect(harness.press(.escape))
-        #expect(field.client.text.isEmpty)
         #expect(!harness.press(.escape))
+        #expect(field.client.text == "하")
+        #expect(field.client.markedText == nil)
         #expect(field.client.calls.last == .host("escape"))
     }
 
