@@ -74,6 +74,17 @@ struct HanjaCandidateRoutingTests {
         #expect(W.route(keyCode: 53, flags: .maskCommand, pageCandidates: 9) == .ignore)         // ⌘Esc
     }
 
+    @Test func shiftedCandidateKeysPassThrough() throws {
+        let azerty = try #require(TestEventFactory.keyEvent(char: "&", keyCode: 18))
+        #expect(HanjaCandidateWindow.route(azerty, pageCandidates: 9) == .consume(digit: 1))
+        for (key, character) in [(18, "1"), (30, "]"), (33, "[")] {
+            let event = try #require(TestEventFactory.keyEvent(char: character, keyCode: UInt16(key), modifiers: .shift))
+            #expect(HanjaCandidateWindow.route(event, pageCandidates: 9) == .ignore)
+            #expect(HanjaCandidateWindow.route(keyCode: Int64(key), flags: .maskShift, pageCandidates: 9) == .ignore)
+        }
+        #expect(HanjaCandidateWindow.route(keyCode: 48, flags: .maskShift, pageCandidates: 9) == .consume(digit: nil))
+    }
+
     @Test("A digit past the page's last candidate closes the window and reaches the app")
     func digitBeyondPagePasses() {
         typealias W = HanjaCandidateWindow

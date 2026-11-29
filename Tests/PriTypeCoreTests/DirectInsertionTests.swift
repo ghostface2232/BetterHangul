@@ -224,6 +224,39 @@ struct DirectInsertionSessionTests {
         #expect(client.document == committed, "got '\(client.document)'")
     }
 
+    @Test func rearmedSessionIgnoresQueuedFocusLoss() throws {
+        let (composer, client, session) = makeSession()
+        var handler: (@Sendable (String?) -> Void)?
+        func arm() {
+            session.armFocusLossFinalizer {
+                handler = $0
+                return NSObject()
+            }
+        }
+        arm()
+        let queued = try #require(handler)
+        session.disarmFocusLossFinalizer()
+        arm()
+        defer { session.disarmFocusLossFinalizer() }
+        _ = composer.handle(TestEventFactory.keyEvent(char: "r", keyCode: 15)!, delegate: session.adapter)
+        queued(client.bundleIdentifier())
+        #expect(composer.hasActiveComposition)
+        handler?(client.bundleIdentifier())
+        #expect(!composer.hasActiveComposition)
+    }
+
+    @Test func escapeEndsMarkedFallback() {
+        let (composer, client, session) = makeSession()
+        client.selection = NSRange(location: NSNotFound, length: 0)
+        _ = composer.handle(TestEventFactory.keyEvent(char: "r", keyCode: 15)!, delegate: session.adapter)
+        #expect(client.markedText == "ㄱ")
+        _ = composer.handle(TestEventFactory.keyEvent(char: "\u{1B}", keyCode: 53)!, delegate: session.adapter)
+        client.selection = NSRange(location: 0, length: 0)
+        _ = composer.handle(TestEventFactory.keyEvent(char: "s", keyCode: 1)!, delegate: session.adapter)
+        #expect(client.markedText.isEmpty)
+        #expect(client.document == "ㄴ")
+    }
+
     @Test("Invalid selection commits old real text and finalizes fallback on mode/focus changes")
     func invalidSelectionFallbackFinalize() {
         for reason in [CompositionFinalizeReason.modeTransition, .appDeactivate] {

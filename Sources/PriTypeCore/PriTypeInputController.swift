@@ -601,9 +601,12 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
             // A real selection: echoes of earlier reports no longer describe anything.
             Self.echoFilter.reset()
 
-            // IMK may send a new controller's mode before activating it, or
-            // finish notifying an old one after focus has moved. Only the owner
-            // mutates the shared engine; pending modes apply on activation/keyDown.
+            // With no owner the engine is idle, and IMK may activate a different
+            // controller next. Only defer while another controller is using it.
+            if Self.sharedController == nil {
+                composer.setInputMode(targetMode)
+                return
+            }
             guard Self.sharedController === self else {
                 pendingSystemMode = DeferredInputMode(mode: targetMode, revision: composer.modeSelectionRevision)
                 return
@@ -821,16 +824,6 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         // activation that would have said so: some hosts deliver keys first.
         Self.focusOwnerPolicy.focusDidMove(to: session.context.bundleId, owner: ObjectIdentifier(self))
 
-        // A toggle or Hanja key pressed just before this key may still be waiting
-        // for its hop from the key-monitor thread. Run it now so this key lands in
-        // the new mode or in the candidate window — but only actions pressed before
-        // this key: running a later one would reinterpret a key typed earlier.
-        Signposts.interval(Signposts.keystroke, Signposts.Stage.pendingActions, id: signpostID, recording: recording) {
-            let coordinator = InputModeCoordinator.shared
-            coordinator.applyPendingKeyActions(
-                before: coordinator.pressTime(ofKeyCode: event.keyCode, deliveredAt: event.timestamp))
-        }
-
         // 2. Duplicate-keyDown suppression. Some hosts (observed: KakaoTalk) deliver
         // the same physical keyDown to the IME twice. That double-processes input —
         // notably one backspace decomposing TWO jamo, i.e. a composing syllable
@@ -841,6 +834,16 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
             DebugLogger.logSensitive("PriTypeInputController: dropped duplicate keyDown",
                                      sensitiveContent: "keyCode=\(event.keyCode)")
             return session.lastHandleResult
+        }
+
+        // A toggle or Hanja key pressed just before this key may still be waiting
+        // for its hop from the key-monitor thread. Run it now so this key lands in
+        // the new mode or in the candidate window — but only actions pressed before
+        // this key: running a later one would reinterpret a key typed earlier.
+        Signposts.interval(Signposts.keystroke, Signposts.Stage.pendingActions, id: signpostID, recording: recording) {
+            let coordinator = InputModeCoordinator.shared
+            coordinator.applyPendingKeyActions(
+                before: coordinator.pressTime(ofKeyCode: event.keyCode, deliveredAt: event.timestamp))
         }
 
         #if DEBUG

@@ -21,6 +21,17 @@ struct CursorRectResolverTests {
         #expect(CursorRectResolver.resolve(client: docs, accessibility: { nil }) == caret)
     }
 
+    @Test func liveAccessibilityRefreshesCachedPosition() {
+        let field = FakeTextClient()
+        field.caretRect = unreported
+        defer { CursorRectResolver.lastKnownCursorRect = nil }
+        let old = NSRect(x: 100, y: 100, width: 2, height: 20)
+        let current = old.offsetBy(dx: 200, dy: 0)
+        CursorRectResolver.lastKnownCursorRect = (ObjectIdentifier(field), old)
+        #expect(CursorRectResolver.resolve(client: field, accessibility: { current }) == current)
+        #expect(CursorRectResolver.resolve(client: field, accessibility: { nil }) == current)
+    }
+
     @Test("Another client's last position is never used")
     func otherClientsPositionIsNotReused() {
         CursorRectResolver.lastKnownCursorRect = nil

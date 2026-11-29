@@ -309,7 +309,7 @@ class BaseClientAdapter: NSObject, HangulComposerDelegate {
     }
 
     func precomposeSyllableBeforeCursor(followsBackspace: Bool) {
-        guard !precomposeIsHopeless else { return }
+        guard !ClientCompatibilityPolicy.dropsRangedEdits(bundleId: bundleId), !precomposeIsHopeless else { return }
         let previous = lastPrecomposed
         lastPrecomposed = nil
 
@@ -559,6 +559,7 @@ final class DirectInsertionAdapter: BaseClientAdapter {
             return
 
         case .markedFallback:
+            if text.isEmpty { resetPreeditTracking() }
             renderMarkedFallback(text)
             return
         }

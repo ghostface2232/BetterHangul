@@ -46,6 +46,7 @@ final class InputSession: @unchecked Sendable {
 
     /// Commits the composition early on app-focus-loss (see `armFocusLossFinalizer`).
     private var focusLossObserver: Any?
+    private var focusLossGeneration: UInt64 = 0
 
     // Duplicate-keyDown suppression (some hosts, e.g. KakaoTalk, deliver the same
     // physical keyDown twice — double-processing input, notably one backspace
@@ -163,21 +164,27 @@ final class InputSession: @unchecked Sendable {
     /// IMK's deactivateServer runs, native hosts have already resigned and drop it,
     /// leaving a stranded/underlined preedit. Host-agnostic; the bundle ID compared is
     /// the session's own, never a hardcoded list.
-    func armFocusLossFinalizer() {
+    func armFocusLossFinalizer(
+        observe: (@escaping @Sendable (String?) -> Void) -> Any = InputSession.observeAppDeactivation
+    ) {
         disarmFocusLossFinalizer()
         let bundleId = context.bundleId
         guard !bundleId.isEmpty else { return }
-        focusLossObserver = NSWorkspace.shared.notificationCenter.addObserver(
+        let generation = focusLossGeneration
+        focusLossObserver = observe { [weak self] deactivatedBundle in
+            guard let self, self.focusLossGeneration == generation, deactivatedBundle == bundleId else { return }
+            self.finalize(reason: .appDeactivate)
+        }
+    }
+
+    private static func observeAppDeactivation(_ handle: @escaping @Sendable (String?) -> Void) -> Any {
+        NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didDeactivateApplicationNotification,
             object: nil,
             queue: .main
-        ) { [weak self] notification in
-            guard let self,
-                  let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                  app.bundleIdentifier == bundleId else {
-                return
-            }
-            self.finalize(reason: .appDeactivate)
+        ) { notification in
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            handle(app?.bundleIdentifier)
         }
     }
 
@@ -186,6 +193,7 @@ final class InputSession: @unchecked Sendable {
     /// firing later would flush a NEWER session's composition into THIS client.
     func disarmFocusLossFinalizer() {
         if let observer = focusLossObserver {
+            focusLossGeneration &+= 1
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
             focusLossObserver = nil
         }

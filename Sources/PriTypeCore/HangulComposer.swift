@@ -831,7 +831,12 @@ public class HangulComposer: @unchecked Sendable {
                 if let client = PriTypeInputController.sharedController?.currentClient,
                    ObjectIdentifier(client as AnyObject) == snapshotClientID,
                    let adapter = PriTypeInputController.sharedController?.currentAdapter {
-                    self.commitComposition(delegate: adapter)
+                    if let direct = adapter as? DirectInsertionAdapter, !direct.requiresMarkedTextFinalize {
+                        _ = self.flushCommitString()
+                        direct.resetPreeditTracking()
+                    } else {
+                        self.commitComposition(delegate: adapter)
+                    }
                 }
                 DebugLogger.log("Hanja: Dismissed")
             },

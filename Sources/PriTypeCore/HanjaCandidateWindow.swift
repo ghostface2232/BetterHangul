@@ -251,11 +251,23 @@ public final class HanjaCandidateWindow: HanjaCandidatePresenting, @unchecked Se
     /// - Returns: true if the event was consumed
     public func handleKey(_ event: NSEvent) -> Bool {
         let keyCode = event.keyCode
-        let digit = event.charactersIgnoringModifiers?.first?.wholeNumberValue
-
+        let action = Self.route(event, pageCandidates: Self.shownPageCandidates)
         return MainActor.assumeIsolated {
-            handleKeyOnMain(keyCode: keyCode, digit: digit)
+            guard isVisible else { return false }
+            switch action {
+            case let .consume(digit):
+                return handleKeyOnMain(keyCode: keyCode, digit: digit)
+            case .dismissAndPass, .ignore:
+                dismiss()
+                return false
+            }
         }
+    }
+
+    static func route(_ event: NSEvent, pageCandidates: Int) -> RoutedKey {
+        // The composer already filtered shortcuts, allowing the held Hanja modifier.
+        route(keyCode: Int64(event.keyCode), flags: event.modifierFlags.contains(.shift) ? .maskShift : [],
+              pageCandidates: pageCandidates)
     }
 
     /// Apply a candidate key routed by the event tap. Main thread only.
@@ -266,7 +278,7 @@ public final class HanjaCandidateWindow: HanjaCandidatePresenting, @unchecked Se
     }
 
     /// How the event tap treats a keyDown while candidates are showing.
-    public enum RoutedKey: Equatable {
+    public enum RoutedKey: Equatable, Sendable {
         /// Handle it in the window and keep it from the app (select, page, close).
         case consume(digit: Int?)
         /// Close the window and let the app have the key (caret movement).
@@ -288,7 +300,8 @@ public final class HanjaCandidateWindow: HanjaCandidatePresenting, @unchecked Se
             return digit <= pageCandidates ? .consume(digit: digit) : .dismissAndPass
         }
         switch keyCode {
-        case 53, 36, 76, 125, 126, 48, 30, 33: return .consume(digit: nil)   // Esc Return Enter ↓ ↑ Tab ] [
+        case 30, 33: return flags.contains(.maskShift) ? .ignore : .consume(digit: nil)
+        case 53, 36, 76, 125, 126, 48: return .consume(digit: nil)   // Esc Return Enter ↓ ↑ Tab
         case 123, 124: return .dismissAndPass                                 // ← →
         default: return .ignore
         }

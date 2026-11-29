@@ -12,8 +12,8 @@ import InputMethodKit
 ///
 /// 1. `firstRect(forCharacterRange:)` on the marked (else selected) range
 /// 2. `attributes(forCharacterIndex:)` at index 0, then at pos-1 — Chromium answers index 0 with the caret
-/// 3. cached last-known-good position (zero-cost, window stays where it last was)
-/// 4. Accessibility API (`AXSelectedTextRange` → `AXBoundsForRange`)
+/// 3. Accessibility API (`AXSelectedTextRange` → `AXBoundsForRange`)
+/// 4. cached last-known-good position for this client
 /// 5. mouse location (last resort)
 public enum CursorRectResolver {
     /// The last position resolved for a client. When Chromium blocks coordinate
@@ -26,7 +26,7 @@ public enum CursorRectResolver {
     /// chain. Always returns SOMETHING displayable (mouse location at worst).
     /// Call BEFORE committing the preedit: Chromium updates cursor position
     /// asynchronously after commit, so post-commit queries return garbage.
-    /// `accessibility` is strategy 4; tests replace it.
+    /// `accessibility` is strategy 3; tests replace it.
     static func resolve(
         client: IMKTextInput?,
         accessibility: () -> NSRect? = getCursorRectViaAccessibility
@@ -79,25 +79,14 @@ public enum CursorRectResolver {
                 }
             }
 
-            // Strategy 3: this client's last-known-good position (fcitx5-style).
-            // If the coordinate query failed but the same client answered before,
-            // the window stays near where it last appeared — much better than
-            // jumping to the mouse cursor across the screen.
-            if !resolved, let cached = lastKnownCursorRect, cached.client == clientID {
+            if !resolved, let axRect = accessibility() {
+                cursorRect = axRect
+                resolved = true
+                DebugLogger.log("Hanja: cursor from Accessibility API: \(axRect)")
+            } else if !resolved, let cached = lastKnownCursorRect, cached.client == clientID {
                 cursorRect = cached.rect
                 resolved = true
                 DebugLogger.log("Hanja: using this client's last-known-good position: \(cached.rect)")
-            }
-
-            // Strategy 4: AX element position (rough approximation)
-            if !resolved {
-                if let axRect = accessibility() {
-                    cursorRect = axRect
-                    resolved = true
-                    DebugLogger.log("Hanja: cursor from Accessibility API: \(axRect)")
-                } else {
-                    DebugLogger.log("Hanja: all strategies failed, using mouse location")
-                }
             }
         }
 
