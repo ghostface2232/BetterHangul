@@ -412,7 +412,7 @@ Swift Testing 기반, 667개 테스트와 84개 Suite(2026-11-29 기준). Comman
 | `distribute.sh` | 서명한 앱을 zip으로 묶고 선택적으로 공증 |
 | `Packaging/scripts/` | pkg의 `preinstall`(이전 버전 제거), `postinstall`(입력 관련 프로세스 재시작, 새 설치면 입력 소스 설정 열기) |
 
-CI(`.github/workflows/ci.yml`)는 push와 PR마다 빌드, `swift test`, SwiftLint(`--strict`)를 돌린다. `release.yml`은 `v*` 태그에서 태그와 Info.plist 버전·채널이 맞는지 확인하고, GitHub의 `xcode-27` VM(Xcode 27, macOS 27 SDK)에서 테스트를 돌린 뒤 `build_release.sh`로 pkg를 만들어 GitHub 릴리스에 올린다. `-`가 붙은 태그는 pre-release로 올라가 업데이트 확인에서 빠진다. `workflow_dispatch`로도 수동 실행할 수 있으며, 이때는 빌드와 패키징만 하고 릴리스는 게시하지 않는다.
+CI(`.github/workflows/ci.yml`)는 push와 PR마다 빌드, `swift test`, SwiftLint(`--strict`)를 돌린다. `release.yml`은 `v*` 태그에서 태그와 Info.plist 버전·채널이 맞는지 확인하고, GitHub의 `xcode-27` VM(Xcode 27, macOS 27 SDK)에서 `build_release.sh`로 pkg를 만들어 GitHub 릴리스에 올린다. `-`가 붙은 태그는 pre-release로 올라가 업데이트 확인에서 빠진다. 테스트는 같은 커밋의 CI 결과를 쓴다. 먼저 저렴한 Ubuntu 러너에서 그 커밋의 push CI가 끝나기를 30분까지 기다린다. 통과했으면 테스트를 건너뛰고, 실패한 작업이 있으면 릴리스를 멈춘다. CI 실행이 없거나, 러너를 못 잡는 등 다른 이유로 끝났거나, 30분 안에 끝나지 않으면 macOS 러너에서 직접 테스트한다. 태그는 보통 머지 커밋에 달리고, 그 커밋은 main push CI가 두 Xcode로 이미 테스트했으므로 같은 테스트를 다시 돌릴 이유가 없다. `workflow_dispatch`로도 수동 실행할 수 있으며, 이때는 빌드와 패키징만 하고 릴리스는 게시하지 않는다.
 
 ## 디렉터리 구조
 
