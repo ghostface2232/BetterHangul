@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Read-only Hanja dictionary stored as a sorted binary file and memory-mapped.
 ///
@@ -29,6 +30,8 @@ public struct HanjaDictionary: Sendable {
         case badSource(line: Int)
     }
 
+    // A new mapping owns a new cache. Concurrent readers only share immutable entries.
+    private let syllableEntries = OSAllocatedUnfairLock(initialState: [Unicode.Scalar: [HanjaEntry]]())
     private let data: Data
     private let keyCount: Int
     private let indexOffset: Int
@@ -82,6 +85,11 @@ public struct HanjaDictionary: Sendable {
 
     /// Entries whose key is exactly `key`, in source order.
     public func entries(for key: String) -> [HanjaEntry] {
+        // Entries echo the caller's spelling, including decomposed Hangul.
+        let syllable = key.unicodeScalars.first.flatMap { scalar in
+            key.utf8.count == scalar.utf8.count && (0xAC00...0xD7A3).contains(scalar.value) ? scalar : nil
+        }
+        if let syllable, let cached = syllableEntries.withLock({ $0[syllable] }) { return cached }
         let needle = Array(key.precomposedStringWithCanonicalMapping.utf8)
         guard !needle.isEmpty else { return [] }
         return data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> [HanjaEntry] in
@@ -99,7 +107,14 @@ public struct HanjaDictionary: Sendable {
                 case .orderedAscending: high = mid
                 case .orderedDescending: low = mid + 1
                 case .orderedSame:
-                    return Self.parseEntries(pool, from: start + needle.count + 1, to: end, key: key)
+                    let entries = Self.parseEntries(pool, from: start + needle.count + 1, to: end, key: key)
+                    if let syllable {
+                        syllableEntries.withLock { cache in
+                            if cache.count >= 64 { cache.removeAll(keepingCapacity: true) }
+                            cache[syllable] = entries
+                        }
+                    }
+                    return entries
                 }
             }
             return []

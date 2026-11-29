@@ -143,6 +143,7 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
     /// Some hosts deliver a key before activation, or deactivate the previous
     /// controller after the new one is already composing.
     private func claimActiveController() {
+        if Self.sharedController === self, pendingSystemMode == nil { return }
         if let previous = Self.sharedController, previous !== self {
             previous.leaveComposition()
             previous.session?.disarmFocusLossFinalizer()
@@ -158,8 +159,8 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
             // The key history belongs to the field that typed it, and web fields
             // share one client: a reactivation may be another field.
             composer.forgetKeyHistory()
+            Self.sharedController = self
         }
-        Self.sharedController = self
         if let pending = pendingSystemMode {
             pendingSystemMode = nil
             if let mode = pending.resolve(currentRevision: composer.modeSelectionRevision) {
@@ -184,8 +185,8 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
     ///   Finder that is where desktop and rename field are told apart, by the
     ///   coordinates the field reports once it is actually typed into.
     private func ensureSession(for client: IMKTextInput) -> InputSession {
-        let secureInput = Self.globalSecureInput(for: client)
         if let session, session.matches(client) {
+            let secureInput = session.globalSecureInput
             // Also when a Secure Input warning has come up since the context was
             // analyzed without asking for the attributes the policy then reads:
             // the optimistic default must not stand in for the client's answer.
@@ -201,6 +202,7 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         }
 
         DebugLogger.log("PriTypeInputController: client changed or no session, analyzing (Slow Path)")
+        let secureInput = Self.globalSecureInput(for: client)
         let newSession = replaceSession(client: client, context: ClientContextDetector.analyze(
             client: client, secureInputActive: secureInput))
         syncRomanKeyboardLayout(for: client)
@@ -358,14 +360,14 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         // time, and a stale answer would override a client with a layout they removed.
         guard let layoutID = InputSourceManager.shared.enabledRomanKeyboardLayoutID() else { return }
 
-        let selector = NSSelectorFromString("overrideKeyboardWithKeyboardNamed:")
+        let selector = #selector(IMKTextInput.overrideKeyboard(withKeyboardNamed:))
         let object = client as AnyObject
         guard object.responds(to: selector) else {
             DebugLogger.log("PriTypeInputController: client does not support keyboard override")
             return
         }
 
-        _ = object.perform(selector, with: layoutID)
+        client.overrideKeyboard(withKeyboardNamed: layoutID)
         lastKeyboardOverrideClientID = clientID
         lastKeyboardOverrideTime = now
         DebugLogger.log("PriTypeInputController: override keyboard layout -> \(layoutID)")
@@ -774,7 +776,15 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         #if DEBUG
         assert(Thread.isMainThread, "IMK handle must run on main thread")
         #endif
-        guard let event = event, let client = sender as? IMKTextInput else { return false }
+        guard let event else { return false }
+        let client: IMKTextInput
+        if let active = session?.client, sender as AnyObject? === active {
+            client = active
+        } else if let input = sender as? IMKTextInput {
+            client = input
+        } else {
+            return false
+        }
 
         guard event.type == .keyDown else {
             return false
@@ -856,7 +866,7 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         // separately from the composition it precedes.
         let passThrough = Signposts.interval(Signposts.keystroke, Signposts.Stage.secureInputProbe,
                                             id: signpostID, recording: recording) {
-            shouldPassThroughSecureInput(client: client, context: session.context)
+            shouldPassThroughSecureInput(session: session)
         }
         if passThrough {
             session.discardForSecureInput()
@@ -901,17 +911,20 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         (client as? GlobalSecureInputReporting)?.reportsGlobalSecureInput ?? IsSecureEventInputEnabled()
     }
 
-    private func shouldPassThroughSecureInput(client: IMKTextInput, context: ClientContext) -> Bool {
+    private func shouldPassThroughSecureInput(session: InputSession) -> Bool {
+        let context = session.context
         let bundleId = context.bundleId
-        let isSystemSecureClient = SecureInputPolicy.isSystemSecureClient(bundleId)
-        let hasGlobalSecureInput = Self.globalSecureInput(for: client)
+        let isSystemSecureClient = context.isSystemSecureClient
+        let hasGlobalSecureInput = session.globalSecureInput
+
+        guard hasGlobalSecureInput || isSystemSecureClient else { return false }
 
         // selectedRange is synchronous client IPC. Probe only when it can change the
         // decision: a global secure-input warning. System
         // secure clients are known up front and must not be queried.
         var hasInvalidSelection = false
         if !isSystemSecureClient && hasGlobalSecureInput {
-            hasInvalidSelection = client.selectedRange().location == NSNotFound
+            hasInvalidSelection = session.client.selectedRange().location == NSNotFound
         }
 
         let signals = SecureInputSignals(

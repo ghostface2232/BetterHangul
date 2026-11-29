@@ -782,6 +782,8 @@ final class PolledPreference: Sendable {
         var generation: UInt64 = 0
     }
 
+    private static var uptime: TimeInterval { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) * 1e-9 }
+
     private let state = Guarded(State())
     private let read: @Sendable () -> Bool
     private let interval: TimeInterval
@@ -816,7 +818,7 @@ final class PolledPreference: Sendable {
     /// Settings, so a keystroke's worth of lag is not something they can see.
     var value: Bool {
         let outcome: (answer: Bool, refreshFrom: UInt64?) = state.withLock { state in
-            let now = ProcessInfo.processInfo.systemUptime
+            let now = Self.uptime
 
             // Nothing has been read yet, so there is no cache to answer from. This
             // one read is synchronous — it is the cost the caller pays today, once
@@ -836,7 +838,7 @@ final class PolledPreference: Sendable {
         if let startedAt = outcome.refreshFrom {
             Self.refreshQueue.async { [self] in
                 let fresh = read()
-                let readAt = ProcessInfo.processInfo.systemUptime
+                let readAt = Self.uptime
                 state.withLock { state in
                     state.refreshing = false
                     // A synchronous refresh or a write superseded this read.
@@ -853,7 +855,7 @@ final class PolledPreference: Sendable {
     func refresh() -> Bool {
         let generation = state.withLock { $0.generation }
         let fresh = read()
-        let readAt = ProcessInfo.processInfo.systemUptime
+        let readAt = Self.uptime
         state.withLock { state in
             guard state.generation == generation else { return }
             state.generation &+= 1

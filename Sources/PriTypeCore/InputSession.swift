@@ -1,3 +1,4 @@
+import Carbon
 import Cocoa
 import InputMethodKit
 
@@ -32,6 +33,8 @@ enum CompositionFinalizeReason: String {
 /// and host-agnostic — no bundle-ID special cases.
 final class InputSession: @unchecked Sendable {
     let client: IMKTextInput
+    private let secureInputReporter: GlobalSecureInputReporting?
+    var globalSecureInput: Bool { secureInputReporter?.reportsGlobalSecureInput ?? IsSecureEventInputEnabled() }
     private(set) var context: ClientContext
     private(set) var adapter: BaseClientAdapter
     private let composer: HangulComposer
@@ -53,6 +56,7 @@ final class InputSession: @unchecked Sendable {
 
     init(client: IMKTextInput, context: ClientContext, composer: HangulComposer) {
         self.client = client
+        self.secureInputReporter = client as? GlobalSecureInputReporting
         self.context = context
         self.composer = composer
         self.adapter = TextDeliveryPolicy.makeAdapter(for: client, context: context)

@@ -602,9 +602,9 @@ public class HangulComposer: @unchecked Sendable {
         if bundleId != lastInputBundleId || client !== lastInputClient {
             localTextBuffer = ""
             forgetKeyHistory()
+            lastInputBundleId = bundleId
+            lastInputClient = client
         }
-        lastInputBundleId = bundleId
-        lastInputClient = client
     }
 
     /// Whether the buffer was typed in `client` of the app `bundleId`.
