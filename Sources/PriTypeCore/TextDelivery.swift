@@ -1,5 +1,6 @@
 import Cocoa
 import InputMethodKit
+import os
 
 // MARK: - InputDeliveryMode
 
@@ -643,6 +644,13 @@ final class DirectInsertionAdapter: BaseClientAdapter {
             DebugLogger.log("DirectInsertionAdapter: no trustworthy caret, or a controller IMK may yet retire; composing as marked text")
             return
         }
+        guard hostReadsBack(before: selection) else {
+            state = .markedFallback
+            preparedLiveRange = nil
+            renderMarkedFallback(text)
+            DebugLogger.log("DirectInsertionAdapter: \(bundleId) has not read its text back yet; composing as marked text")
+            return
+        }
 
         noteOwnOutput()
         client.insertText(text, replacementRange: atCaret)
@@ -660,6 +668,39 @@ final class DirectInsertionAdapter: BaseClientAdapter {
             hostReportsLag = true
             DebugLogger.log("DirectInsertionAdapter: the host's report does not show the write; composing as marked text")
         }
+    }
+
+    /// Apps that have read back text in front of the caret in this process.
+    private static let appsThatReadBack = OSAllocatedUnfairLock(initialState: Set<String>())
+
+    /// Whether the host has shown it can read back what is in front of its caret.
+    ///
+    /// The live syllable is tracked by reading it back, and a write cannot be
+    /// taken back: a terminal sends it to the shell at once. Ghostty answers
+    /// (0,0) for the selection and nil for every substring, and ignores
+    /// replacement ranges, so the caret looked usable and the first jamo typed
+    /// went straight to the shell. So no real text is written into an app until
+    /// it has read some back. At the start of a field there is nothing to read:
+    /// the syllable there is marked, and once committed it reads back. That is
+    /// remembered per app, so it costs one marked syllable per app, not per field.
+    /// Hermes is exempt: it is on real text so that its send does not lose a
+    /// marked syllable, and there a commit keeps the next syllable marked, so
+    /// waiting for a read-back would leave its whole first word marked.
+    private func hostReadsBack(before caret: NSRange) -> Bool {
+        let bundleId = bundleId
+        if ClientCompatibilityPolicy.prefersDirectInsertionForComposition(bundleId: bundleId) { return true }
+        if Self.appsThatReadBack.withLock({ $0.contains(bundleId) }) { return true }
+        guard caret.location > 0,
+              let before = client.attributedSubstring(from: NSRange(location: caret.location - 1, length: 1))?.string,
+              !before.isEmpty else { return false }
+        // An app that gave no bundle ID cannot be told from another one.
+        if !bundleId.isEmpty { Self.noteReadsBack(bundleId) }
+        return true
+    }
+
+    /// Record that `bundleId` reads its text back.
+    static func noteReadsBack(_ bundleId: String) {
+        appsThatReadBack.withLock { _ = $0.insert(bundleId) }
     }
 
     override func resumePrecomposing() {

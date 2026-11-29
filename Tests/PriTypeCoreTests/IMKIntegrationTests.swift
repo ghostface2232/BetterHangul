@@ -17,6 +17,8 @@ struct IMKIntegrationTests {
         PriTypeInputController.resetSystemModeTracking()
         let harness = IMKHarness()
         let field = harness.makeField(bundleID: bundleID)
+        // The harness's hosts keep a document and read it back.
+        DirectInsertionAdapter.noteReadsBack(bundleID)
         harness.focus(field)
         return (harness, field)
     }

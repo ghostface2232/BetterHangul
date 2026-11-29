@@ -18,6 +18,8 @@ struct ReviewFixRegressionTests {
         PriTypeInputController.resetSystemModeTracking()
         let harness = IMKHarness()
         let field = harness.makeField()
+        // The harness's hosts keep a document and read it back.
+        DirectInsertionAdapter.noteReadsBack(field.client.bundleID)
         harness.focus(field)
         return (harness, field)
     }
@@ -234,6 +236,7 @@ struct ReviewFixRegressionTests {
     // MARK: 5 — Changing the delivery mode ends the composition it was rendering
 
     private func makeSession(_ client: FakeTextClient, _ composer: HangulComposer) -> InputSession {
+        DirectInsertionAdapter.noteReadsBack(client.bundleID)
         let context = ClientContext(bundleId: client.bundleID, hasTextInputCapability: true,
                                     isLikelyDesktopArea: false, documentAccessSafe: true)
         return InputSession(client: client, context: context, composer: composer)
