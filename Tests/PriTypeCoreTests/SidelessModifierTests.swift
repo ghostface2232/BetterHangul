@@ -99,6 +99,23 @@ struct SidelessModifierTests {
         #expect(commits.snapshot == ["commit"])
     }
 
+    @Test("Left Command held with the swallowed toggle key keeps its shortcut")
+    func otherCommandKept() throws {
+        let (tap, actions) = makeTap()
+        #expect(!send(tap, .flagsChanged, try posted(55, flags: Self.command)), "left ⌘ is the app's")
+        #expect(send(tap, .flagsChanged, try posted(54, flags: Self.command)))
+        let copy = try posted(8, flags: Self.command)
+        #expect(!send(tap, .keyDown, copy))
+        #expect(copy.flags.contains(.maskCommand), "⌘C, not c")
+        #expect(actions.snapshot == ["toggle"])
+
+        // Left ⌘ let go while the toggle key stays down: C loses ⌘ again.
+        #expect(!send(tap, .flagsChanged, try posted(55, flags: Self.command, keyDown: false)))
+        let letter = try posted(8, flags: Self.command)
+        #expect(!send(tap, .keyDown, letter))
+        #expect(!letter.flags.contains(.maskCommand))
+    }
+
     @Test("Releasing Right Command while Left Command stays down is a release")
     func releaseWithOtherSideHeld() throws {
         let (tap, actions) = makeTap()

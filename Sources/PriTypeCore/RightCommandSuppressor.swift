@@ -76,6 +76,10 @@ public final class RightCommandSuppressor: Sendable {
         var lastHanjaTriggerTime: DispatchTime = .init(uptimeNanoseconds: 0)
         /// Track Control state for Control+Space
         var controlIsDown = false
+        /// Modifier keys seen going down in events with no side bits (a remote
+        /// host's): their flags cannot say which side of a pair is held, so
+        /// stripping a swallowed one would otherwise take its partner's bit too.
+        var sidelessHeld: Set<Int64> = []
         /// When ⌘ went down, while the next key decides whether it is the
         /// Hanja chord or a shortcut (see `onCommandDown`).
         var commandDownAwaitingKey: TimeInterval?
@@ -297,6 +301,7 @@ public final class RightCommandSuppressor: Sendable {
         state.toggleTap.interrupt()
         state.hanjaModifierIsDown = false
         state.controlIsDown = false
+        state.sidelessHeld.removeAll()
         state.commandDownAwaitingKey = nil
         DebugLogger.log("RightCommandSuppressor: Stopped")
     }
@@ -365,6 +370,7 @@ public final class RightCommandSuppressor: Sendable {
         }
 
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+        Self.trackSidelessModifiers(state, type: type, keyCode: keyCode, event: event)
         let config = ConfigurationManager.shared
         let toggleBinding = toggle ?? config.toggleKeyBinding
         let hanjaBinding = hanja ?? config.hanjaKeyBinding
@@ -581,12 +587,12 @@ public final class RightCommandSuppressor: Sendable {
             // candidate instead of typing ⌥1 (¡). Before the candidate routing,
             // which leaves every modifier chord to the app.
             if priTypeToggleEnabled && toggleTrigger == .press && state.toggleModifierIsDown && toggleBinding.isModifierKey {
-                event.flags = Self.removing(toggleBinding.keyCode, from: event.flags)
+                event.flags = Self.removing(toggleBinding.keyCode, from: event.flags, held: state.sidelessHeld)
                 DebugLogger.log("RightCommandSuppressor: Key with toggle modifier - stripped modifier (normal input)")
             }
             if priTypeHanjaEnabled && state.hanjaModifierIsDown && hanjaBinding.isModifierKey
                 && hanjaBinding.isModifierOnly && hanjaBinding.keyCode != toggleBinding.keyCode {
-                event.flags = Self.removing(hanjaBinding.keyCode, from: event.flags)
+                event.flags = Self.removing(hanjaBinding.keyCode, from: event.flags, held: state.sidelessHeld)
             }
 
             // Candidate keys while the Hanja window is up. Routed here rather than
@@ -694,14 +700,36 @@ public final class RightCommandSuppressor: Sendable {
     }
 
     /// `flags` without the modifier of `keyCode`: its side's device bit, and the
-    /// shared bit too unless the other side's key is also down.
-    private static func removing(_ keyCode: Int64, from flags: CGEventFlags) -> CGEventFlags {
+    /// shared bit too unless the other side's key is also down — by its side bit,
+    /// or, without side bits, by `held` (`trackSidelessModifiers`).
+    private static func removing(_ keyCode: Int64, from flags: CGEventFlags,
+                                 held: Set<Int64> = []) -> CGEventFlags {
         var newFlags = flags
         newFlags.remove(CGEventFlags(rawValue: ModifierKeyState.mask(for: keyCode)))
-        if !ModifierKeyState.isDown(ModifierKeyState.opposite(keyCode), flags: flags.rawValue) {
+        let opposite = ModifierKeyState.opposite(keyCode)
+        if !ModifierKeyState.isDown(opposite, flags: flags.rawValue) && !held.contains(opposite) {
             newFlags.remove(modifierMask(for: keyCode))
         }
         return newFlags
+    }
+
+    /// Follow every modifier key through events without side bits, and forget
+    /// one once its shared bit is gone from any event.
+    private static func trackSidelessModifiers(_ state: State, type: CGEventType, keyCode: Int64,
+                                               event: CGEvent) {
+        guard type == .flagsChanged || type == .keyDown else { return }
+        let flags = event.flags.rawValue
+        if !state.sidelessHeld.isEmpty {
+            state.sidelessHeld = state.sidelessHeld.filter { flags & ModifierKeyState.sharedMask(for: $0) != 0 }
+        }
+        guard type == .flagsChanged, ModifierKeyState.mask(for: keyCode) != 0,
+              ModifierKeyState.isSideless(keyCode, flags: flags) else { return }
+        if ModifierKeyState.isPressed(keyCode, flags: flags, wasDown: state.sidelessHeld.contains(keyCode),
+                                      isRepeat: isAutorepeat(event)) {
+            state.sidelessHeld.insert(keyCode)
+        } else {
+            state.sidelessHeld.remove(keyCode)
+        }
     }
 
     /// Whether a combo binding's modifiers are exactly the ones held. A superset
