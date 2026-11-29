@@ -5,6 +5,21 @@ All notable changes to PriType-Swift will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.10.2] - 2026-11-30 (Stable)
+
+### 변경 (한글 입력)
+- 조합 중에 Esc를 누르면 조합 중인 글자를 지우지 않고 확정한 뒤 Esc를 앱에 넘깁니다. 그동안은 Esc를 누르면 조합 중인 음절이 사라졌습니다. Apple 두벌식과 같은 동작입니다.
+
+### 수정 (한글 입력)
+- 조합 중에 다른 곳을 클릭한 순간 다음 음절로 넘어가면 자모가 한 번 더 입력되던 문제를 고쳤습니다(`한` + `ㄱ` → `한ㄱㄱ`).
+- 문자 없이 들어오는 Backspace가 조합 중인 음절을 지우지 못하던 문제를 고쳤습니다.
+- 포커스 이동 등으로 조합이 끝난 뒤 한자 변환이 단어의 마지막 음절만 찾던 문제를 고쳤습니다(`한국`에서 `국`만). 커서가 다른 곳으로 옮겨 가면 이전 단어로 한자를 찾지 않습니다.
+- Finder 바탕화면에서 마지막 자모를 Backspace로 지우면, 화면에 보인 적 없는 자모가 Finder의 이름 찾기로 넘어가던 문제를 고쳤습니다.
+- AZERTY처럼 dead key가 있는 배열에서 악센트가 실린 Space가 공백으로 입력되거나, dead key가 조합 중인 음절을 끝내지 않던 문제를 고쳤습니다.
+
+### 수정 (윈도우식 직접 입력, 실험 기능)
+- 앱이 클릭에 따른 확정을 입력 도중에 끼워 넣으면 음절이 사라지거나 두 번 입력되던 문제를 고쳤습니다. Hermes는 이 방식을 기본으로 씁니다.
+
 ## [2.10.1] - 2026-11-29 (Stable)
 
 ### 수정 (윈도우식 직접 입력, 실험 기능)
