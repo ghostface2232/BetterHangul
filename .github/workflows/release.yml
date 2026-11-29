@@ -17,60 +17,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  ci-result:
-    name: Find CI Result
-    # A tagged commit on main has normally been tested already, by CI's push run
-    # on that exact commit (a merge commit no pull request run has seen). Wait for that run here, on a cheap runner, instead of
-    # running the whole suite again on the macOS one. A failed run stops the
-    # release; no run at all (a commit CI never saw, a branch dry run), one that
-    # ended any other way or ran past the wait, or an unreadable answer leaves
-    # the tests to the release job.
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-    outputs:
-      passed: ${{ steps.ci.outputs.passed }}
-    steps:
-    - name: Wait for CI on this commit
-      id: ci
-      env:
-        GH_TOKEN: ${{ github.token }}
-        GH_REPO: ${{ github.repository }}
-        SHA: ${{ github.sha }}
-      run: |
-        # Up to 30 minutes; CI takes about 4. CI's run can appear a little after
-        # this one starts, so a missing run is waited for briefly too.
-        for attempt in $(seq 1 90); do
-          result=$(gh run list --workflow ci.yml --commit "$SHA" --event push --limit 1 \
-            --json databaseId,status,conclusion \
-            --jq '.[0] // empty | "\(.status) \(.conclusion) \(.databaseId)"') || result=""
-          case "$result" in
-            "completed success "*)
-              echo "CI passed on $SHA; the release job skips the tests."
-              echo "passed=true" >> "$GITHUB_OUTPUT"
-              exit 0 ;;
-            "completed failure "*)
-              # A run is also marked failed when a job never got a runner; only
-              # a job that failed is a reason to stop.
-              failed=$(gh run view "${result##* }" --json jobs \
-                --jq '[.jobs[] | select(.conclusion == "failure")] | length') || failed=0
-              if [ "$failed" -gt 0 ]; then
-                echo "CI failed on $SHA; not releasing it." >&2
-                exit 1
-              fi
-              break ;;
-            # Cancelled, skipped, timed out: nothing was verified either way.
-            completed*) break ;;
-            "") [ "$attempt" -ge 6 ] && break ;;
-          esac
-          sleep 20
-        done
-        echo "No passing CI run on $SHA; the release job runs the tests."
-        echo "passed=false" >> "$GITHUB_OUTPUT"
-
   release:
     name: Build, Sign & Release
-    needs: ci-result
     # A fresh GitHub-hosted VM per run. Nothing from a previous job survives,
     # so the optional signing certificate never outlives this job.
     #
@@ -130,8 +78,9 @@ jobs:
           exit 1
         fi
 
+    # CI tests pull requests, not what lands on main, so the commit a tag
+    # names is tested here.
     - name: Run Unit Tests
-      if: needs.ci-result.outputs.passed != 'true'
       run: swift test
 
     # Optional. Without these secrets the app is signed ad-hoc, which works but
