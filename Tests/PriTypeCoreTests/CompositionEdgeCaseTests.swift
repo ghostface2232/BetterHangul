@@ -15,7 +15,7 @@ struct CompositionEdgeCaseTests {
         // Shift+R = ㄲ
         _ = composer.handle(TestEventFactory.keyEvent(char: "R", keyCode: 15, modifiers: [.shift])!, delegate: delegate)
         
-        #expect(!delegate.markedText.isEmpty, "ㄲ should produce marked text")
+        #expect(delegate.markedText == "ㄲ")
     }
     
     @Test("Double consonant ㄸ (Shift+e → E)")
@@ -23,7 +23,7 @@ struct CompositionEdgeCaseTests {
         let (composer, delegate) = makeComposer()
         _ = composer.handle(TestEventFactory.keyEvent(char: "E", keyCode: 14, modifiers: [.shift])!, delegate: delegate)
         
-        #expect(!delegate.markedText.isEmpty, "ㄸ should produce marked text")
+        #expect(delegate.markedText == "ㄸ")
     }
     
     @Test("Double consonant ㅃ (Shift+q → Q)")
@@ -31,7 +31,7 @@ struct CompositionEdgeCaseTests {
         let (composer, delegate) = makeComposer()
         _ = composer.handle(TestEventFactory.keyEvent(char: "Q", keyCode: 12, modifiers: [.shift])!, delegate: delegate)
         
-        #expect(!delegate.markedText.isEmpty, "ㅃ should produce marked text")
+        #expect(delegate.markedText == "ㅃ")
     }
     
     @Test("Double consonant ㅆ (Shift+t → T)")
@@ -39,7 +39,7 @@ struct CompositionEdgeCaseTests {
         let (composer, delegate) = makeComposer()
         _ = composer.handle(TestEventFactory.keyEvent(char: "T", keyCode: 17, modifiers: [.shift])!, delegate: delegate)
         
-        #expect(!delegate.markedText.isEmpty, "ㅆ should produce marked text")
+        #expect(delegate.markedText == "ㅆ")
     }
     
     @Test("Double consonant ㅉ (Shift+w → W)")
@@ -47,7 +47,7 @@ struct CompositionEdgeCaseTests {
         let (composer, delegate) = makeComposer()
         _ = composer.handle(TestEventFactory.keyEvent(char: "W", keyCode: 13, modifiers: [.shift])!, delegate: delegate)
         
-        #expect(!delegate.markedText.isEmpty, "ㅉ should produce marked text")
+        #expect(delegate.markedText == "ㅉ")
     }
     
     // MARK: - Complex Jongseong (복합 받침) Tests
@@ -55,17 +55,13 @@ struct CompositionEdgeCaseTests {
     @Test("Complex jongseong ㄳ (ㄱ+ㅅ)")
     func complexJongseongGS() {
         let (composer, delegate) = makeComposer()
-        // 가 + ㄱ + ㅅ → 갃? No: 각 → need vowel first
-        // ㅁ+ㅏ+ㄹ+ㄱ = 막 (ㄹㄱ = ㄺ)
-        // Actually: 가 = r+k, then ㄹ = f, ㄱ = r → 갈ㄱ? 
-        // Let's do: 달 = e+k+f → 달, then r → 닭? No.
-        // More precisely: d+k+r+t = ㅇ+ㅏ+ㄱ+ㅅ = 앆 (if ㄱㅅ forms ㄳ)
+        // ㅇ + ㅏ + ㄱ + ㅅ = 앇 (ㄱㅅ forms ㄳ)
         _ = composer.handle(TestEventFactory.keyEvent(char: "d", keyCode: 2)!, delegate: delegate)  // ㅇ
         _ = composer.handle(TestEventFactory.keyEvent(char: "k", keyCode: 40)!, delegate: delegate) // ㅏ → 아
         _ = composer.handle(TestEventFactory.keyEvent(char: "r", keyCode: 15)!, delegate: delegate) // ㄱ → 악
-        _ = composer.handle(TestEventFactory.keyEvent(char: "t", keyCode: 17)!, delegate: delegate) // ㅅ → 앆 (ㄳ)
+        _ = composer.handle(TestEventFactory.keyEvent(char: "t", keyCode: 17)!, delegate: delegate) // ㅅ → 앇 (ㄳ)
         
-        #expect(!delegate.markedText.isEmpty, "Complex jongseong ㄳ should be composing")
+        #expect(delegate.markedText == "앇")
     }
     
     @Test("Complex jongseong splits on next vowel")
@@ -101,7 +97,7 @@ struct CompositionEdgeCaseTests {
         
         // Second backspace → ㅇ
         _ = composer.handle(TestEventFactory.keyEvent(char: "\u{7F}", keyCode: KeyCode.backspace)!, delegate: delegate)
-        #expect(!delegate.markedText.isEmpty, "Should still have ㅇ composing")
+        #expect(delegate.markedText == "ㅇ", "Should still have ㅇ composing")
         
         // Third backspace → empty
         _ = composer.handle(TestEventFactory.keyEvent(char: "\u{7F}", keyCode: KeyCode.backspace)!, delegate: delegate)
@@ -133,6 +129,13 @@ struct CompositionEdgeCaseTests {
         
         #expect(delegate.insertedTexts.contains("안"), "안 should have been committed")
         #expect(delegate.markedText == "녕", "녕 should be composing")
+
+        // 하세요 = g+k+t+p+d+y: the ㅅ and ㅇ finals move on to the vowels after them
+        for (char, code): (String, UInt16) in [("g", 5), ("k", 40), ("t", 17), ("p", 35), ("d", 2), ("y", 16)] {
+            _ = composer.handle(TestEventFactory.keyEvent(char: char, keyCode: code)!, delegate: delegate)
+        }
+        #expect(delegate.insertedTexts == ["안", "녕", "하", "세"])
+        #expect(delegate.markedText == "요")
     }
     
     @Test("Full word typing: 한글")
@@ -158,7 +161,7 @@ struct CompositionEdgeCaseTests {
     
     // MARK: - Space Commits Composition
     
-    @Test("Space commits composition and passes through")
+    @Test("Space commits composition and types the space")
     func spaceCommitsComposition() {
         let (composer, delegate) = makeComposer()
         _ = composer.handle(TestEventFactory.keyEvent(char: "r", keyCode: 15)!, delegate: delegate)
@@ -166,9 +169,10 @@ struct CompositionEdgeCaseTests {
         #expect(delegate.markedText == "가")
         
         let spaceEvent = TestEventFactory.keyEvent(char: " ", keyCode: KeyCode.space)!
-        _ = composer.handle(spaceEvent, delegate: delegate)
-        
-        #expect(delegate.insertedTexts.contains("가"), "Space should commit composition")
+        #expect(composer.handle(spaceEvent, delegate: delegate))
+
+        #expect(delegate.insertedTexts == ["가", " "], "Space should commit composition, then type itself")
+        #expect(delegate.markedText.isEmpty)
     }
     
     // MARK: - Tab Commits Composition

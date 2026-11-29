@@ -37,6 +37,13 @@ public struct CompositionHelpers: Sendable {
             }
         }
 
+        /// Whether `scalar` is a leading jamo (old ones too), which would make
+        /// the syllable after it part of one longer cluster.
+        func isLeadingJamo(_ scalar: UInt32?) -> Bool {
+            guard let scalar else { return false }
+            return (0x1100...0x115F).contains(scalar) || (0xA960...0xA97C).contains(scalar)
+        }
+
         let base: UInt32   // precomposed syllable without the final
         let count: Int
         if medials.contains(last), let initial = at(2), initials.contains(initial) {
@@ -48,11 +55,12 @@ public struct CompositionHelpers: Sendable {
             count = 3
         } else if finals.contains(last), let open = at(2), (0xAC00...0xD7A3).contains(open),
                   (open - 0xAC00) % 28 == 0 {
+            if isLeadingJamo(at(3)) { return nil }
             return (2, String(UnicodeScalar(open + last - 0x11A7)!))
         } else {
             return nil
         }
-        if let before = at(count + 1), (0x1100...0x115F).contains(before) { return nil }
+        if isLeadingJamo(at(count + 1)) { return nil }
         let syllable = base + (count == 3 ? last - 0x11A7 : 0)
         return (count, String(UnicodeScalar(syllable)!))
     }

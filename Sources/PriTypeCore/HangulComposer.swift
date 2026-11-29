@@ -93,7 +93,12 @@ public class HangulComposer: @unchecked Sendable {
     /// that takes a key away from the composer (a toggle, the Hanja window, a
     /// secure field) clears it: the next Backspace is not the consecutive one.
     private var previousKeyWasBackspace = false
-    
+
+    /// Whether the key before was a dead key typed by its US position (AZERTY's
+    /// ^ key as "["). The layout still arms its accent, so the next key carries
+    /// one nobody typed: a Space after it arrives as "^".
+    private var previousKeyWasDisplacedDeadKey = false
+
     /// Text convenience handler (double-space period)
     /// Owns all state for text convenience features
     private let textConvenience: TextConvenienceHandler
@@ -133,6 +138,7 @@ public class HangulComposer: @unchecked Sendable {
     /// the second of a pair, nor a space the first of a double-space period.
     public func forgetKeyHistory() {
         previousKeyWasBackspace = false
+        previousKeyWasDisplacedDeadKey = false
         textConvenience.resetSpaceState()
     }
 
@@ -184,7 +190,8 @@ public class HangulComposer: @unchecked Sendable {
     
     /// Handle special keys (Return, Escape, Space, Arrow, Tab, Backspace)
     /// - Returns: `nil` if not a special key, otherwise the result to return from handle()
-    private func handleSpecialKey(keyCode: UInt16, followsBackspace: Bool, delegate: HangulComposerDelegate) -> Bool? {
+    private func handleSpecialKey(keyCode: UInt16, characters: String?, followsBackspace: Bool,
+                                  delegate: HangulComposerDelegate) -> Bool? {
         // Return / Enter
         if keyCode == KeyCode.return || keyCode == KeyCode.numpadEnter {
             let hadComposition = engine.isComposing
@@ -206,15 +213,15 @@ public class HangulComposer: @unchecked Sendable {
             if engine.isComposing {
                 DebugLogger.log("Escape -> cancel composition")
                 cancelComposition(delegate: delegate)
-                localTextBuffer = ""
                 return true
             }
             localTextBuffer = ""
             return false  // No composition, pass to system (e.g. Finder close dialog)
         }
         
-        // Space - handle double-space period
-        if keyCode == KeyCode.space {
+        // Space - handle double-space period. A Space that types something else
+        // (a dead accent's "^", a no-break space) is handled as that character below.
+        if keyCode == KeyCode.space, characters.map({ $0.isEmpty || $0 == " " }) ?? true {
             guard engine.isComposing || !localTextBuffer.isEmpty else {
                 textConvenience.resetSpaceState()
                 return false
@@ -223,15 +230,20 @@ public class HangulComposer: @unchecked Sendable {
             // On a copy: the call goes into the host, and anything the host calls
             // back that touches the buffer (a click commit clears it) would be a
             // second access to a property this one still holds, which traps.
-            var buffer = localTextBuffer
+            let before = localTextBuffer
+            var buffer = before
             let result = textConvenience.handleDoubleSpacePeriod(buffer: &buffer, delegate: delegate)
-            localTextBuffer = buffer
+            // Unless that host call changed the buffer itself (a click commit it
+            // nested clears it), which wins over the copy taken before.
+            if localTextBuffer == before {
+                localTextBuffer = buffer
+            }
             if result == .convertedToPeriod {
                 DebugLogger.log("Double-space -> period (Korean mode)")
                 return true
             }
+            appendToBuffer(" ")   // before the insert, as in `updateComposition`
             delegate.insertText(" ")
-            appendToBuffer(" ")
             return true
         }
         
@@ -272,11 +284,11 @@ public class HangulComposer: @unchecked Sendable {
                     // jamo behind ("요" + ⌫⌫ → "ㅇ"). The end result is the same
                     // everywhere else. Not added to localTextBuffer: the host
                     // removes it right away.
-                    delegate.insertText(String(before))
+                    let consumed = delegate.removeLastJamoByBackspace(String(before))
                     // The host deletes that jamo, so what ends up before the caret
                     // is whatever preceded the composition — not our own output.
                     delegate.forgetLastPrecomposedSyllable()
-                    return false
+                    return consumed
                 }
                 delegate.setMarkedTextAfterBackspace(engine.composing.map(String.init) ?? "")
                 return true
@@ -295,8 +307,8 @@ public class HangulComposer: @unchecked Sendable {
         if engine.isComposing {
             commitComposition(delegate: delegate)
         }
+        appendToBuffer(String(char))   // before the insert, as in `updateComposition`
         delegate.insertText(String(char))
-        appendToBuffer(String(char))
     }
 
     /// Handle a keyboard event
@@ -420,15 +432,28 @@ public class HangulComposer: @unchecked Sendable {
         let positional = letter ?? (latinLayout.displacesPunctuation
             ? QwertyKeyMap.punctuation(for: keyCode, shifted: shifted)
             : nil)
-        guard let inputCharacters = positional ?? event.characters, !inputCharacters.isEmpty else {
-            return false
-        }
-        
-        // Handle special keys (Return, Escape, Space, Arrow, Tab, Backspace)
-        if let result = handleSpecialKey(keyCode: keyCode, followsBackspace: followsBackspace, delegate: delegate) {
+        let inputCharacters = positional ?? event.characters ?? ""
+        let followsDisplacedDeadKey = previousKeyWasDisplacedDeadKey
+        previousKeyWasDisplacedDeadKey = letter == nil && positional != nil && (event.characters ?? "").isEmpty
+
+        // Handle special keys (Return, Escape, Space, Arrow, Tab, Backspace) by key
+        // code, before their characters: a Backspace can arrive with none.
+        if let result = handleSpecialKey(keyCode: keyCode, characters: followsDisplacedDeadKey ? " " : event.characters,
+                                         followsBackspace: followsBackspace, delegate: delegate) {
             return result
         }
-        
+
+        // A dead key types nothing yet: its accent comes with the next key. That
+        // accent follows the syllable being typed, so the syllable ends here.
+        guard !inputCharacters.isEmpty else {
+            if engine.isComposing {
+                commitComposition(delegate: delegate)
+            }
+            localTextBuffer = ""
+            delegate.forgetLastPrecomposedSyllable()
+            return false
+        }
+
         // Filter: If input contains non-printable characters (e.g., function keys, arrows)
         // This catches Fn+Arrow (Home/End/PageUp/PageDown) and other navigation keys
         // that don't match the KeyCode enum in handleSpecialKey.
@@ -512,7 +537,11 @@ public class HangulComposer: @unchecked Sendable {
             appendToBuffer(text)
             delegate.insertText(text)
         }
-        delegate.setMarkedText(step.composing.map(String.init) ?? "")
+        // The engine, not `step`: a click commit the host nests in the insert
+        // has already committed the new syllable (한 + ㄱ would end as 한ㄱㄱ).
+        if let composing = engine.composing {
+            delegate.setMarkedText(String(composing))
+        }
     }
 
     /// Commits the syllable being typed, if any: `insertText` replaces the marked
@@ -546,8 +575,9 @@ public class HangulComposer: @unchecked Sendable {
     public func flushCommitString() -> String {
         guard let syllable = engine.flush() else { return "" }
         let committed = String(syllable)
-        // What the engine holds is always Hangul: a syllable or a lone jamo.
-        localTextBuffer = committed
+        // It ends the text typed here, as any commit does: after 한, flushing 국
+        // leaves 한국 for a Hanja lookup, not 국. Not text this key committed.
+        localTextBuffer = String((localTextBuffer + committed).suffix(bufferMaxLength))
         return committed
     }
     

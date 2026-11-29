@@ -286,6 +286,7 @@ struct DirectInsertionSessionTests {
 
         client.replaceDocument("ㄱxㄱ", selection: NSRange(location: 3, length: 0))
         session.prepareForInput()
+        #expect(composer.localTextBuffer.isEmpty, "the caret has left what was typed")
         _ = composer.handle(TestEventFactory.keyEvent(char: "k", keyCode: 40)!, delegate: session.adapter)
 
         #expect(client.document == "ㄱxㄱㅏ")

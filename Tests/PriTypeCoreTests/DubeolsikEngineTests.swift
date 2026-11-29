@@ -42,6 +42,20 @@ struct DubeolsikEngineTests {
         #expect(text("rhkfr") == "괅")                 // five keys in one syllable
     }
 
+    @Test("Every compound vowel, and every compound final with where it splits")
+    func everyCompound() {
+        #expect(text("rhkrhorhlrnjrnprnlrml") == "과괘괴궈궤귀긔")
+        let finals: [(keys: String, final: UInt32, split: String)] = [
+            ("rt", 3, "각사"), ("sw", 5, "간자"), ("sg", 6, "간하"), ("fr", 9, "갈가"),
+            ("fa", 10, "갈마"), ("fq", 11, "갈바"), ("ft", 12, "갈사"), ("fx", 13, "갈타"),
+            ("fv", 14, "갈파"), ("fg", 15, "갈하"), ("qt", 18, "갑사")
+        ]
+        for (keys, final, split) in finals {
+            #expect(text("rk" + keys) == String(Unicode.Scalar(0xAC00 + final)!), "가 + \(keys)")
+            #expect(text("rk" + keys + "k") == split)
+        }
+    }
+
     @Test("A final moves on to the vowel after it, a compound final by its second half")
     func finalsMoveOn() {
         #expect(text("ekfrk") == "달가")
@@ -49,6 +63,9 @@ struct DubeolsikEngineTests {
         #expect(text("dlfrdj") == "읽어")
         #expect(text("qkRk") == "바까", "ㄲ typed with Shift moves whole")
         #expect(text("dlTj") == "이써", "and so does ㅆ")
+        #expect(text("ekfrj") == "달거", "into any vowel")
+        #expect(text("rkqtj") == "갑서")
+        #expect(text("rhkdh") == "과오", "ㅇ after a compound vowel")
     }
 
     @Test("Combinations the standard layout does not have stay apart")
@@ -82,6 +99,17 @@ struct DubeolsikEngineTests {
         let split = type("ekfrk<")
         #expect(split.committed == "달")
         #expect(split.composing == "ㄱ")
+        // Its second key goes too, and the syllable before stays committed.
+        let splitTwice = type("ekfrk<<")
+        #expect(splitTwice.committed == "달")
+        #expect(splitTwice.composing.isEmpty)
+        #expect(text("ekfrk<r") == "달ㄱㄱ", "the ㄱ left over takes no consonant")
+        let single = type("rksk<")
+        #expect(single.committed == "가", "a single final that moved on")
+        #expect(single.composing == "ㄴ")
+        #expect(type("hk<").composing == "ㅗ", "a lone compound vowel steps back")
+        #expect(text("hkr") == "ㅘㄱ", "and takes no consonant")
+        #expect(type("rhkfr<<<<<").composing.isEmpty, "all five keys of 괅")
     }
 
     @Test("Flush ends the syllable and returns it")
@@ -101,6 +129,13 @@ struct DubeolsikEngineTests {
             #expect(engine.type(key) == nil)
         }
         #expect(!engine.isComposing)
+        // Nor do they touch a syllable being typed.
+        _ = engine.type("g")
+        _ = engine.type("k")
+        #expect(engine.type("1") == nil)
+        #expect(engine.composing == "하")
+        engine.backspace()
+        #expect(engine.composing == "ㅎ")
     }
 
     /// The automaton holds one syllable at a time, so what a text's keys make of
