@@ -243,7 +243,19 @@ final class InputSession: @unchecked Sendable {
             if direct.requiresMarkedTextFinalize {
                 Self.finalizeMarkedComposition(composer: composer, client: client, reason: reason)
             } else {
-                _ = composer.flushCommitString()   // real text already present; do NOT insert
+                // Real text already present; do NOT insert — unless the syllable
+                // is not written yet. A commit the host nests in the insert that
+                // ends the previous syllable comes before the next one is shown,
+                // and the adapter, which records each write before making it,
+                // holds nothing live then.
+                var written = false
+                if case let .directLive(_, text) = direct.state {
+                    written = text == composer.preeditForDisplay
+                }
+                let committed = composer.flushCommitString()
+                if !written {
+                    client.insertText(committed, replacementRange: NSRange(location: NSNotFound, length: NSNotFound))
+                }
             }
             direct.resetPreeditTracking()
             DebugLogger.log("InputSession: finalize[\(reason.rawValue)] direct-insertion state finalized")

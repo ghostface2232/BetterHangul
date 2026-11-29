@@ -4,8 +4,7 @@ import Testing
 
 /// Regressions for the composer defects found in the 2026-11-29 review of the
 /// 두벌식 engine and the composer around it.
-@Suite("Review fixes 2026-11-29", .serialized)
-@MainActor
+@Suite("Review fixes 2026-11-29")
 struct ComposerReviewFixTests {
     /// The German layout's ^ key, a dead key.
     private static let deadCircumflexKey: UInt16 = 10
@@ -53,13 +52,13 @@ struct ComposerReviewFixTests {
         #expect(!composer.hasActiveComposition)
     }
 
-    @Test("A dead accent that comes with a letter is typed before its jamo")
-    func deadAccentWithLetter() {
+    @Test("A Space after AZERTY's ^ key, read as [, is a space and not the accent it armed")
+    func spaceAfterDisplacedDeadKey() {
         let (composer, delegate) = makeComposer()
-        typeGa(composer, delegate)
-        #expect(press(composer, delegate, "^r", 15))
-        #expect(delegate.insertedTexts == ["가", "^"])
-        #expect(delegate.markedText == "ㄱ")
+        composer.assumeLatinLayout(lettersTypingOtherwise: [46])   // AZERTY: M types a comma
+        #expect(press(composer, delegate, "", 33))
+        #expect(press(composer, delegate, "^", KeyCode.space))
+        #expect(delegate.insertedTexts == ["[", " "], "not [^")
     }
 
     @Test("A dead accent between two spaces makes no period")
@@ -107,27 +106,6 @@ struct ComposerReviewFixTests {
         press(composer, delegate, " ", KeyCode.space)
         press(composer, delegate, " ", KeyCode.space)
         #expect(delegate.fullText == "한. ", "the double-space period still applies")
-    }
-
-    @Test("A click commit nested in a typed character's insert leaves the buffer cleared")
-    func clearNestedInCharacterInsert() {
-        let (composer, delegate) = makeComposer()
-        typeGa(composer, delegate)
-        press(composer, delegate, " ", KeyCode.space)
-        delegate.onNextHostCall = { composer.clearLocalBuffer() }
-        press(composer, delegate, "1", 18)
-        #expect(composer.localTextBuffer.isEmpty)
-    }
-
-    @Test("A click commit nested in the double-space period leaves the buffer cleared")
-    func clearNestedInPeriod() {
-        let (composer, delegate) = makeComposer()
-        typeGa(composer, delegate)
-        press(composer, delegate, " ", KeyCode.space)
-        delegate.onNextHostCall = { composer.clearLocalBuffer() }
-        #expect(press(composer, delegate, " ", KeyCode.space))
-        #expect(delegate.fullText == "가. ")
-        #expect(composer.localTextBuffer.isEmpty, "not 가. from the copy taken before the call")
     }
 
     // MARK: Finder's desktop

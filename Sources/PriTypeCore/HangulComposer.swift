@@ -93,7 +93,12 @@ public class HangulComposer: @unchecked Sendable {
     /// that takes a key away from the composer (a toggle, the Hanja window, a
     /// secure field) clears it: the next Backspace is not the consecutive one.
     private var previousKeyWasBackspace = false
-    
+
+    /// Whether the key before was a dead key typed by its US position (AZERTY's
+    /// ^ key as "["). The layout still arms its accent, so the next key carries
+    /// one nobody typed: a Space after it arrives as "^".
+    private var previousKeyWasDisplacedDeadKey = false
+
     /// Text convenience handler (double-space period)
     /// Owns all state for text convenience features
     private let textConvenience: TextConvenienceHandler
@@ -133,6 +138,7 @@ public class HangulComposer: @unchecked Sendable {
     /// the second of a pair, nor a space the first of a double-space period.
     public func forgetKeyHistory() {
         previousKeyWasBackspace = false
+        previousKeyWasDisplacedDeadKey = false
         textConvenience.resetSpaceState()
     }
 
@@ -206,8 +212,6 @@ public class HangulComposer: @unchecked Sendable {
         if keyCode == KeyCode.escape {
             if engine.isComposing {
                 DebugLogger.log("Escape -> cancel composition")
-                // The key stays here, so the caret has not moved: what was typed
-                // before the cancelled syllable is still in front of it.
                 cancelComposition(delegate: delegate)
                 return true
             }
@@ -216,7 +220,7 @@ public class HangulComposer: @unchecked Sendable {
         }
         
         // Space - handle double-space period. A Space that types something else
-        // carries a dead accent ("^"), and is typed as that character below.
+        // (a dead accent's "^", a no-break space) is handled as that character below.
         if keyCode == KeyCode.space, characters.map({ $0.isEmpty || $0 == " " }) ?? true {
             guard engine.isComposing || !localTextBuffer.isEmpty else {
                 textConvenience.resetSpaceState()
@@ -429,12 +433,12 @@ public class HangulComposer: @unchecked Sendable {
             ? QwertyKeyMap.punctuation(for: keyCode, shifted: shifted)
             : nil)
         let inputCharacters = positional ?? event.characters ?? ""
+        let followsDisplacedDeadKey = previousKeyWasDisplacedDeadKey
+        previousKeyWasDisplacedDeadKey = letter == nil && positional != nil && (event.characters ?? "").isEmpty
 
-        // Handle special keys (Return, Escape, Space, Arrow, Tab, Backspace) by
-        // their key code, before anything is read from what they typed: a key can
-        // arrive with no characters at all, and a Backspace that did would leave
-        // the syllable in the engine while the host deleted it from the screen.
-        if let result = handleSpecialKey(keyCode: keyCode, characters: event.characters,
+        // Handle special keys (Return, Escape, Space, Arrow, Tab, Backspace) by key
+        // code, before their characters: a Backspace can arrive with none.
+        if let result = handleSpecialKey(keyCode: keyCode, characters: followsDisplacedDeadKey ? " " : event.characters,
                                          followsBackspace: followsBackspace, delegate: delegate) {
             return result
         }
@@ -468,21 +472,9 @@ public class HangulComposer: @unchecked Sendable {
         }
         
         // A letter key types its jamo; a key that carries none types its character.
-        let typed = event.characters ?? ""
-        if let key = letter?.first {
-            // A dead accent that did not combine with the letter arrives with it
-            // ("^r"). It is typed before the jamo, as the layout would have typed
-            // it before the letter.
-            if typed.unicodeScalars.count > 1 {
-                commitComposition(delegate: delegate)
-                let accent = String(String.UnicodeScalarView(typed.unicodeScalars.dropLast()))
-                appendToBuffer(accent)
-                delegate.insertText(accent)
-            }
-            if let step = engine.type(key) {
-                updateComposition(step, delegate: delegate)
-                return true
-            }
+        if let key = letter?.first, let step = engine.type(key) {
+            updateComposition(step, delegate: delegate)
+            return true
         }
 
         // Anything but printable ASCII is the host's to type, and the key with it:
@@ -490,6 +482,7 @@ public class HangulComposer: @unchecked Sendable {
         // ("¨1"), and typing only the digit here would lose the accent. Such a
         // key is judged by what it typed, not by its US position, which would
         // already have dropped the accent.
+        let typed = event.characters ?? ""
         let characters = letter == nil && typed.unicodeScalars.count > 1 ? typed : inputCharacters
         guard characters.unicodeScalars.allSatisfy({ KeyCode.isPrintableASCII($0.value) }) else {
             if engine.isComposing {
@@ -545,8 +538,7 @@ public class HangulComposer: @unchecked Sendable {
             delegate.insertText(text)
         }
         // The engine, not `step`: a click commit the host nests in the insert
-        // has already committed the new syllable, and marking it again would
-        // type it twice (한 + ㄱ → 한ㄱㄱ, the last ㄱ marked with nothing composing).
+        // has already committed the new syllable (한 + ㄱ would end as 한ㄱㄱ).
         if let composing = engine.composing {
             delegate.setMarkedText(String(composing))
         }

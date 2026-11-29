@@ -156,6 +156,72 @@ struct ReentrantLifecycleTests {
         #expect(!PriTypeInputController.sharedComposer.hasActiveComposition)
     }
 
+    @Test("A click commit nested in a typed character's insert leaves the lookup buffer cleared")
+    func commitNestedInCharacterInsert() {
+        let (harness, field) = start()
+        defer { harness.finish() }
+        harness.type("rk ")
+        field.client.onNext(.insertText) {
+            field.controller.commitComposition(field.client)
+        }
+        harness.type("1")
+        #expect(PriTypeInputController.sharedComposer.localTextBuffer.isEmpty, "not 1")
+    }
+
+    @Test("A click commit nested in the double-space period leaves the lookup buffer cleared")
+    func commitNestedInPeriod() {
+        let (harness, field) = start()
+        defer { harness.finish() }
+        harness.type("rk ")
+        field.client.onNext(.insertText) {
+            field.controller.commitComposition(field.client)
+        }
+        harness.type(" ")
+        #expect(field.client.text == "가. ")
+        #expect(PriTypeInputController.sharedComposer.localTextBuffer.isEmpty, "not 가. from the copy taken before")
+    }
+
+    @Test("A click commit nested in a syllable's commit writes the next syllable (direct insertion)")
+    func commitNestedInInsertAtSyllableBoundaryDirectInsertion() {
+        let (harness, field) = start(bundleID: "com.nousresearch.hermes")
+        defer { harness.finish() }
+        harness.type("gks")
+        field.client.onNext(.insertText) {
+            field.controller.commitComposition(field.client)
+        }
+        harness.type("r")                  // the ㄱ is not written yet when the click commits it
+        #expect(field.client.text == "한ㄱ", "not 한")
+        harness.type("k")
+        #expect(field.client.text == "한ㄱㅏ", "the ㄱ is committed, not taken over by the next key")
+    }
+
+    @Test("A click commit nested in a syllable's rewrite does not write it again (direct insertion)")
+    func commitNestedInRewriteDirectInsertion() {
+        let (harness, field) = start(bundleID: "com.nousresearch.hermes")
+        defer { harness.finish() }
+        harness.type("r")
+        field.client.onNext(.insertText) {
+            field.controller.commitComposition(field.client)
+        }
+        harness.type("k")                  // ㄱ is rewritten as 가, and the click commits it
+        #expect(field.client.text == "가", "not 가가")
+        #expect(!PriTypeInputController.sharedComposer.hasActiveComposition)
+        harness.type("s")
+        #expect(field.client.text == "가ㄴ", "the next key starts anew")
+    }
+
+    @Test("A click commit nested in the commit of a lone jamo writes the next one (direct insertion)")
+    func commitNestedInLoneJamoCommitDirectInsertion() {
+        let (harness, field) = start(bundleID: "com.nousresearch.hermes")
+        defer { harness.finish() }
+        harness.type("r")
+        field.client.onNext(.insertText) {
+            field.controller.commitComposition(field.client)
+        }
+        harness.type("r")                  // ㄱ commits, and the click commits the second ㄱ
+        #expect(field.client.text == "ㄱㄱ", "the same text as the live one is not taken as written")
+    }
+
     /// How a held deactivation that arrived before its key composed gets settled.
     enum Settling: CaseIterable { case toggle, timeout, nextKey }
 

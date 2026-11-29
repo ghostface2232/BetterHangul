@@ -576,11 +576,8 @@ final class DirectInsertionAdapter: BaseClientAdapter {
             return
         }
 
-        let tBeforeInsert = CFAbsoluteTimeGetCurrent()
-        noteOwnOutput()
-        client.insertText(text, replacementRange: replacementRange)
-        let tEnd = CFAbsoluteTimeGetCurrent()
-
+        // Before the write, not after: a commit the host nests in it reads the
+        // state to know what is in the document (`InputSession.finalize`).
         if keepingLive, !text.isEmpty {
             state = .directLive(
                 range: NSRange(location: replacementRange.location, length: text.utf16.count),
@@ -589,6 +586,10 @@ final class DirectInsertionAdapter: BaseClientAdapter {
         } else {
             state = .idle
         }
+        let tBeforeInsert = CFAbsoluteTimeGetCurrent()
+        noteOwnOutput()
+        client.insertText(text, replacementRange: replacementRange)
+        let tEnd = CFAbsoluteTimeGetCurrent()
 
         // Instrumentation: surface a slow rewrite with a per-IPC breakdown so latency
         // ("렉") can be pinpointed. Only logs the slow ones to avoid spam.
@@ -663,11 +664,12 @@ final class DirectInsertionAdapter: BaseClientAdapter {
             return
         }
 
+        let written = State.directLive(range: NSRange(location: selection.location, length: text.utf16.count), text: text)
+        state = written   // before the write, as in `rewriteLivePreedit`
         noteOwnOutput()
         client.insertText(text, replacementRange: atCaret)
-        let live = NSRange(location: selection.location, length: text.utf16.count)
-        state = .directLive(range: live, text: text)
-        guard !hostHoldsLivePreedit else { return }
+        // A commit the host nested in the write has ended the composition.
+        guard state == written, !hostHoldsLivePreedit else { return }
         if hostMayDropEdits {
             // Not in the document at all. As marked text it is simply sent again
             // once the host takes edits (`InputSession.resumeAfterHeldDeactivation`).
