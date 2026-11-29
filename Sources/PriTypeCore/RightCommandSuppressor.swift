@@ -425,7 +425,9 @@ public final class RightCommandSuppressor: Sendable {
             // A ⌘ bound as the Hanja key starts no shortcut: it opens and closes
             // the candidates. With a ⌘ chord as the Hanja key (⌘H), ⌘ alone does
             // not say which it starts, so the next key decides.
-            if (keyCode == 54 || keyCode == 55) && !isHanjaModifier
+            // Not on a repeat: a held ⌘'s repeats (a remote host marks them)
+            // would commit the syllable typed while the toggle key is held.
+            if (keyCode == 54 || keyCode == 55) && !isHanjaModifier && !Self.isAutorepeat(event)
                 && ModifierKeyState.mayBeDown(keyCode, flags: flags.rawValue) {
                 if priTypeHanjaEnabled && !hanjaBinding.isModifierKey
                     && CGEventFlags(rawValue: hanjaBinding.modifiers).contains(.maskCommand) {

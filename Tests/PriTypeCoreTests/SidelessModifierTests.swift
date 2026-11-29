@@ -88,6 +88,17 @@ struct SidelessModifierTests {
         #expect(actions.snapshot.isEmpty)
     }
 
+    @Test("A held ⌘'s repeats do not ask for a shortcut commit")
+    func repeatsDoNotCommit() throws {
+        let (tap, _) = makeTap()
+        let commits = Actions()
+        tap.onCommandDown = { _ in commits.record("commit") }
+        _ = send(tap, .flagsChanged, try posted(55, flags: Self.command))
+        _ = send(tap, .flagsChanged, try posted(55, flags: Self.command, repeat: true))
+        _ = send(tap, .flagsChanged, try posted(55, flags: Self.command, repeat: true))
+        #expect(commits.snapshot == ["commit"])
+    }
+
     @Test("Releasing Right Command while Left Command stays down is a release")
     func releaseWithOtherSideHeld() throws {
         let (tap, actions) = makeTap()

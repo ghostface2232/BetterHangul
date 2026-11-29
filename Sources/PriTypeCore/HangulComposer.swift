@@ -832,7 +832,9 @@ public class HangulComposer: @unchecked Sendable {
                    ObjectIdentifier(client as AnyObject) == snapshotClientID,
                    let adapter = PriTypeInputController.sharedController?.currentAdapter {
                     if let direct = adapter as? DirectInsertionAdapter, !direct.requiresMarkedTextFinalize {
-                        _ = self.flushCommitString()
+                        // Already real text: settle the engine without writing it
+                        // again, but keep it in the buffer as a commit would.
+                        if let syllable = self.engine.flush() { self.appendToBuffer(String(syllable)) }
                         direct.resetPreeditTracking()
                     } else {
                         self.commitComposition(delegate: adapter)

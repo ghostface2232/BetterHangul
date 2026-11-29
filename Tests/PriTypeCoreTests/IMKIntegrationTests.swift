@@ -64,6 +64,20 @@ struct IMKIntegrationTests {
         #expect(!PriTypeInputController.sharedComposer.hasActiveComposition)
     }
 
+    @Test("Closing Hanja without a choice under direct insertion keeps the word for the next lookup")
+    func hanjaEscapeKeepsDirectWordInBuffer() {
+        let restore = Self.enableDirectInsertion()
+        defer { restore() }
+        let (harness, field) = start()
+        defer { harness.finish() }
+        harness.type("gksrnr")
+        harness.pressHanjaKey()
+        #expect(harness.candidates.isVisible)
+        _ = harness.press(.escape)
+        #expect(field.client.text == "한국")
+        #expect(PriTypeInputController.sharedComposer.localTextBuffer == "한국")
+    }
+
     @Test func backspaceInFigmaSkipsRangedRewrite() {
         let (harness, _) = start()
         defer { harness.finish() }

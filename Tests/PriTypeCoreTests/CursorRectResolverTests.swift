@@ -28,8 +28,22 @@ struct CursorRectResolverTests {
         let old = NSRect(x: 100, y: 100, width: 2, height: 20)
         let current = old.offsetBy(dx: 200, dy: 0)
         CursorRectResolver.lastKnownCursorRect = (ObjectIdentifier(field), old)
-        #expect(CursorRectResolver.resolve(client: field, accessibility: { current }) == current)
+        #expect(CursorRectResolver.resolve(client: field, accessibility: { .caret(current) }) == current)
         #expect(CursorRectResolver.resolve(client: field, accessibility: { nil }) == current)
+    }
+
+    @Test("The focused element's corner neither beats nor replaces this client's last caret")
+    func elementFrameRanksBelowCache() {
+        let field = FakeTextClient()
+        field.caretRect = unreported
+        defer { CursorRectResolver.lastKnownCursorRect = nil }
+        let caret = NSRect(x: 300, y: 400, width: 2, height: 20)
+        let corner = NSRect(x: 40, y: 60, width: 0, height: 20)
+        CursorRectResolver.lastKnownCursorRect = (ObjectIdentifier(field), caret)
+        #expect(CursorRectResolver.resolve(client: field, accessibility: { .element(corner) }) == caret)
+        CursorRectResolver.lastKnownCursorRect = nil
+        #expect(CursorRectResolver.resolve(client: field, accessibility: { .element(corner) }) == corner,
+                "with no caret on record, the corner still beats the mouse")
     }
 
     @Test("Another client's last position is never used")
@@ -45,7 +59,7 @@ struct CursorRectResolverTests {
         let docs = FakeTextClient(bundleID: "com.google.Chrome")
         docs.caretRect = unreported
         let fromAccessibility = NSRect(x: 900, y: 1800, width: 2, height: 20)
-        #expect(CursorRectResolver.resolve(client: docs, accessibility: { fromAccessibility }) == fromAccessibility)
+        #expect(CursorRectResolver.resolve(client: docs, accessibility: { .caret(fromAccessibility) }) == fromAccessibility)
 
         CursorRectResolver.lastKnownCursorRect = (ObjectIdentifier(textEdit), textEditCaret)
         #expect(CursorRectResolver.resolve(client: docs, accessibility: { nil }) != textEditCaret,

@@ -12,10 +12,19 @@ import InputMethodKit
 ///
 /// 1. `firstRect(forCharacterRange:)` on the marked (else selected) range
 /// 2. `attributes(forCharacterIndex:)` at index 0, then at pos-1 — Chromium answers index 0 with the caret
-/// 3. Accessibility API (`AXSelectedTextRange` → `AXBoundsForRange`)
+/// 3. Accessibility API caret (`AXSelectedTextRange` → `AXBoundsForRange`)
 /// 4. cached last-known-good position for this client
-/// 5. mouse location (last resort)
+/// 5. Accessibility API element frame (the focused field's corner)
+/// 6. mouse location (last resort)
 public enum CursorRectResolver {
+    /// What Accessibility could say about the caret: where it is, or only where
+    /// the focused element is. The element's corner can be a full pane away, so
+    /// it ranks below this client's last caret and must not replace it.
+    enum AccessibilityAnswer: Equatable {
+        case caret(NSRect)
+        case element(NSRect)
+    }
+
     /// The last position resolved for a client. When Chromium blocks coordinate
     /// queries, the same client's last position beats jumping to the mouse. It
     /// is never reused for another client: that one's caret can be in another
@@ -26,10 +35,10 @@ public enum CursorRectResolver {
     /// chain. Always returns SOMETHING displayable (mouse location at worst).
     /// Call BEFORE committing the preedit: Chromium updates cursor position
     /// asynchronously after commit, so post-commit queries return garbage.
-    /// `accessibility` is strategy 3; tests replace it.
+    /// `accessibility` answers strategies 3 and 5; tests replace it.
     static func resolve(
         client: IMKTextInput?,
-        accessibility: () -> NSRect? = getCursorRectViaAccessibility
+        accessibility: () -> AccessibilityAnswer? = getCursorRectViaAccessibility
     ) -> NSRect {
         var cursorRect = NSRect(x: NSEvent.mouseLocation.x, y: NSEvent.mouseLocation.y - 20, width: 0, height: 20)
         var resolved = false
@@ -79,14 +88,26 @@ public enum CursorRectResolver {
                 }
             }
 
-            if !resolved, let axRect = accessibility() {
-                cursorRect = axRect
-                resolved = true
-                DebugLogger.log("Hanja: cursor from Accessibility API: \(axRect)")
-            } else if !resolved, let cached = lastKnownCursorRect, cached.client == clientID {
-                cursorRect = cached.rect
-                resolved = true
-                DebugLogger.log("Hanja: using this client's last-known-good position: \(cached.rect)")
+            // A live caret beats a stale one: scrolling, another tab or a moved
+            // window leaves the cached position behind. The cache still beats the
+            // element's corner, which beats the mouse.
+            if !resolved {
+                let answer = accessibility()
+                if case .caret(let axRect)? = answer {
+                    cursorRect = axRect
+                    resolved = true
+                    DebugLogger.log("Hanja: cursor from Accessibility API: \(axRect)")
+                } else if let cached = lastKnownCursorRect, cached.client == clientID {
+                    cursorRect = cached.rect
+                    resolved = true
+                    DebugLogger.log("Hanja: using this client's last-known-good position: \(cached.rect)")
+                } else if case .element(let axRect)? = answer {
+                    cursorRect = axRect
+                    resolved = true
+                    DebugLogger.log("Hanja: cursor from the focused element's frame: \(axRect)")
+                } else {
+                    DebugLogger.log("Hanja: all strategies failed, using mouse location")
+                }
             }
         }
 
@@ -218,7 +239,7 @@ public enum CursorRectResolver {
     /// Uses AXSelectedTextRange → AXBoundsForRange to get the caret's screen coordinates.
     ///
     /// - Returns: NSRect of the caret position in screen coordinates (bottom-left origin), or nil if unavailable
-    private static func getCursorRectViaAccessibility() -> NSRect? {
+    private static func getCursorRectViaAccessibility() -> AccessibilityAnswer? {
         // The chain of synchronous round trips the budget below exists to bound.
         // Timed on its own so a host that makes the input method wait can be named
         // from an Instruments trace instead of guessed at.
@@ -270,13 +291,13 @@ public enum CursorRectResolver {
 
         // Strategy 1: AXSelectedTextRange → AXBoundsForRange
         if let rect = getBoundsForSelectedText(axElement, within: deadline) {
-            return rect
+            return .caret(rect)
         }
 
         // Strategy 2: Use element's AXPosition + AXSize as approximation
         // The focused element itself (e.g. text area) gives us a reasonable position
         if let rect = getElementCaretPosition(axElement, within: deadline) {
-            return rect
+            return .element(rect)
         }
 
         DebugLogger.log("Hanja AX: all strategies failed")

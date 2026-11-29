@@ -369,6 +369,9 @@ struct SettingsView: View {
             accessibilityPollTimer = nil
             inputMonitoringPollTimer?.invalidate()
             inputMonitoringPollTimer = nil
+            // Its completion writes to this view's state, which is gone.
+            appPanel?.cancel(nil)
+            appPanel = nil
         }
     }
 
@@ -1482,7 +1485,10 @@ struct KeyRecorderRow: View {
             guard KeyRecordingSessions.shared.owns(owner) else { return event }
             if let recorded = recordingState.consume(keyCode: Int64(event.keyCode),
                 flags: UInt64(event.modifierFlags.rawValue), isModifierChange: event.type == .flagsChanged,
-                isRepeat: event.type == .keyDown && event.isARepeat) {
+                // NSEvent.isARepeat is for key events only; a modifier's repeat
+                // (Parsec marks them) is on the underlying CGEvent.
+                isRepeat: event.type == .flagsChanged
+                    && event.cgEvent?.getIntegerValueField(.keyboardEventAutorepeat) ?? 0 != 0) {
                 receiveBinding(keyCode: recorded.keyCode, modifiers: recorded.modifiers)
             }
             return nil
