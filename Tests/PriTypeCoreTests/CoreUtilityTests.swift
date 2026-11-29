@@ -19,6 +19,8 @@ struct CompositionHelpersTests {
         #expect(find("\u{1100}\u{1100}\u{1161}") == nil, "Old Hangul cluster")
         #expect(find("\u{1100}\u{119E}") == nil, "Arae-a has no precomposed form")
         #expect(find("\u{1100}\u{1100}\u{1161}\u{11A8}") == nil, "Old Hangul cluster, with a final")
+        #expect(find("\u{1100}가\u{11A8}") == nil, "Old Hangul cluster around a precomposed syllable")
+        #expect(find("\u{A960}\u{1100}\u{1161}") == nil, "Old Hangul cluster from Jamo Extended-A")
         #expect(find("\u{1100}\u{1161}\u{11C3}") == nil, "Old final")
         #expect(find("\u{1100}\u{1161}\u{11A8}\u{11A8}") == nil, "Double final")
         #expect(find("") == nil)

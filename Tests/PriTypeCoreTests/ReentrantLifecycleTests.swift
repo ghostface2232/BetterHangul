@@ -142,6 +142,20 @@ struct ReentrantLifecycleTests {
         #expect(!PriTypeInputController.sharedComposer.hasActiveComposition)
     }
 
+    @Test("A click commit nested in a syllable's commit does not mark the next syllable again")
+    func commitNestedInInsertAtSyllableBoundary() {
+        let (harness, field) = start()
+        defer { harness.finish() }
+        harness.type("gks")
+        field.client.onNext(.insertText) {
+            field.controller.commitComposition(field.client)
+        }
+        harness.type("r")                  // 한 commits, and the click commits the ㄱ
+        #expect(field.client.text == "한ㄱ", "not 한ㄱㄱ")
+        #expect(field.client.markedText == nil)
+        #expect(!PriTypeInputController.sharedComposer.hasActiveComposition)
+    }
+
     /// How a held deactivation that arrived before its key composed gets settled.
     enum Settling: CaseIterable { case toggle, timeout, nextKey }
 

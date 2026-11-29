@@ -138,6 +138,8 @@ final class InputSession: @unchecked Sendable {
         guard let direct = adapter as? DirectInsertionAdapter,
               direct.prepareForInput() else { return }
         _ = composer.flushCommitString()
+        // The caret has left that text, so the buffer no longer ends at it.
+        composer.clearLocalBuffer()
     }
 
     // MARK: Duplicate keyDown suppression

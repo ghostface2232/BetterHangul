@@ -209,6 +209,11 @@ class BaseClientAdapter: NSObject, HangulComposerDelegate {
         setMarkedText(text)
     }
 
+    func removeLastJamoByBackspace(_ jamo: String) -> Bool {
+        insertText(jamo)
+        return false
+    }
+
     func textBeforeCursor(length: Int) -> String? {
         let selRange = client.selectedRange()
         guard selRange.location != NSNotFound, selRange.location < 10000000 else { return nil } // Protect against Chromium garbage values
@@ -413,6 +418,12 @@ final class MarkedTextAdapter: BaseClientAdapter {
 final class ImmediateModeAdapter: BaseClientAdapter {
     override var deliveryMode: InputDeliveryMode { .immediate }
     // Inherits no-op setMarkedText from base class
+
+    /// The jamo was never shown, so there is nothing for the host to delete:
+    /// committing it would hand Finder's type-ahead a ㄱ nobody saw.
+    override func removeLastJamoByBackspace(_ jamo: String) -> Bool {
+        true
+    }
 }
 
 // MARK: - DirectInsertionAdapter

@@ -33,7 +33,12 @@ public protocol HangulComposerDelegate: AnyObject {
     /// what is left of it. Shown like any other preedit (`setMarkedText`) unless
     /// the delivery path has to answer the key differently.
     func setMarkedTextAfterBackspace(_ text: String)
-    
+
+    /// Called when Backspace takes the last jamo, which ends the composition.
+    /// Returns whether the key is consumed. By default the jamo is committed and
+    /// the key goes on to the host, which deletes it.
+    func removeLastJamoByBackspace(_ jamo: String) -> Bool
+
     /// Returns the text immediately before the current cursor position
     /// - Parameter length: Maximum length of text to retrieve
     /// - Returns: The text before cursor, or nil if unavailable
@@ -84,6 +89,11 @@ public protocol HangulComposerDelegate: AnyObject {
 public extension HangulComposerDelegate {
     func setMarkedTextAfterBackspace(_ text: String) {
         setMarkedText(text)
+    }
+
+    func removeLastJamoByBackspace(_ jamo: String) -> Bool {
+        insertText(jamo)
+        return false
     }
 }
 

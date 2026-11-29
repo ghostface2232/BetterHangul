@@ -32,11 +32,22 @@ final class MockComposerDelegate: HangulComposerDelegate {
     var shouldPassThroughBackspaceAfterClearingComposition = false
     var passThroughBackspaceAfterClearingCompositionCallCount = 0
     
+    /// Run once inside the next `insertText` or `replaceTextBeforeCursor`, as a
+    /// host that nests a call back into the input method there.
+    var onNextHostCall: (() -> Void)?
+
     func insertText(_ text: String) {
         insertedTexts.append(text)
         orderedCalls.append("insert:\(text)")
         markedText = ""
         fullText.append(text)
+        runNestedHostCall()
+    }
+
+    private func runNestedHostCall() {
+        let body = onNextHostCall
+        onNextHostCall = nil
+        body?()
     }
 
     func setMarkedText(_ text: String) {
@@ -94,6 +105,7 @@ final class MockComposerDelegate: HangulComposerDelegate {
 
     func replaceTextBeforeCursor(length: Int, with text: String, verifying context: String) -> TextReplacementResult {
         verifiedContexts.append(context)
+        runNestedHostCall()
         guard !reportsNoUsableCaret, fullText.hasSuffix(context), fullText.count >= length else {
             return .unavailable
         }
@@ -117,6 +129,7 @@ final class MockComposerDelegate: HangulComposerDelegate {
         resumePrecomposingCount = 0
         reportsNoUsableCaret = false
         verifiedContexts = []
+        onNextHostCall = nil
     }
 }
 
