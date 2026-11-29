@@ -208,17 +208,6 @@ public class HangulComposer: @unchecked Sendable {
             return false
         }
         
-        // Escape - only consume if there's an active composition to cancel
-        if keyCode == KeyCode.escape {
-            if engine.isComposing {
-                DebugLogger.log("Escape -> cancel composition")
-                cancelComposition(delegate: delegate)
-                return true
-            }
-            localTextBuffer = ""
-            return false  // No composition, pass to system (e.g. Finder close dialog)
-        }
-        
         // Space - handle double-space period. A Space that types something else
         // (a dead accent's "^", a no-break space) is handled as that character below.
         if keyCode == KeyCode.space, characters.map({ $0.isEmpty || $0 == " " }) ?? true {
@@ -250,9 +239,11 @@ public class HangulComposer: @unchecked Sendable {
         // Non-space: reset space state
         textConvenience.resetSpaceState()
         
-        // Arrow keys
+        // Arrow keys, and Escape: it keeps the syllable as typed, like an arrow,
+        // and leaves the key to the app (closing a popup, leaving vim's insert mode).
         if keyCode == KeyCode.leftArrow || keyCode == KeyCode.rightArrow ||
-           keyCode == KeyCode.upArrow || keyCode == KeyCode.downArrow {
+           keyCode == KeyCode.upArrow || keyCode == KeyCode.downArrow ||
+           keyCode == KeyCode.escape {
             commitComposition(delegate: delegate)
             localTextBuffer = ""
             delegate.forgetLastPrecomposedSyllable()
@@ -554,18 +545,6 @@ public class HangulComposer: @unchecked Sendable {
         appendToBuffer(text)   // before the insert, as in `updateComposition`
         delegate.insertText(text)
         DebugLogger.logSensitive("commitComposition inserted", sensitiveContent: "'\(text)'")
-    }
-
-    /// Cancels the current composition without committing
-    ///
-    /// Resets the engine and clears the marked text display.
-    /// Use this when the user explicitly cancels input (e.g., pressing Escape).
-    ///
-    /// - Parameter delegate: The delegate to receive the cleared state
-    private func cancelComposition(delegate: HangulComposerDelegate) {
-        engine.reset()
-        delegate.setMarkedText("")
-        // Do NOT clear localTextBuffer on cancel, as previously committed text is still valid context
     }
     
     /// Flush any in-progress composition and return its committed string ("" if none).

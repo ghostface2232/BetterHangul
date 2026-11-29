@@ -95,19 +95,6 @@ struct ComposerReviewFixTests {
         #expect(composer.localTextBuffer == "한국", "not 국")
     }
 
-    @Test("Escape keeps what was typed before the cancelled syllable")
-    func escapeKeepsBuffer() {
-        let (composer, delegate) = makeComposer()
-        for (characters, keyCode): (String, UInt16) in [("g", 5), ("k", 40), ("s", 1), ("r", 15)] {
-            press(composer, delegate, characters, keyCode)
-        }
-        #expect(press(composer, delegate, "\u{1B}", KeyCode.escape))
-        #expect(composer.localTextBuffer == "한")
-        press(composer, delegate, " ", KeyCode.space)
-        press(composer, delegate, " ", KeyCode.space)
-        #expect(delegate.fullText == "한. ", "the double-space period still applies")
-    }
-
     // MARK: Finder's desktop
 
     @Test("Backspace on Finder's desktop drops the last jamo without typing it")

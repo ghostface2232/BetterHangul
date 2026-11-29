@@ -252,10 +252,13 @@ struct DirectInsertionSessionTests {
         _ = composer.handle(TestEventFactory.keyEvent(char: "r", keyCode: 15)!, delegate: session.adapter)
         #expect(client.markedText == "ㄱ")
         _ = composer.handle(TestEventFactory.keyEvent(char: "\u{1B}", keyCode: 53)!, delegate: session.adapter)
-        client.selection = NSRange(location: 0, length: 0)
-        _ = composer.handle(TestEventFactory.keyEvent(char: "s", keyCode: 1)!, delegate: session.adapter)
         #expect(client.markedText.isEmpty)
-        #expect(client.document == "ㄴ")
+        #expect(client.document == "ㄱ", "Escape keeps the jamo as typed")
+        client.selection = NSRange(location: 1, length: 0)
+        _ = session.prepareForInput()
+        _ = composer.handle(TestEventFactory.keyEvent(char: "s", keyCode: 1)!, delegate: session.adapter)
+        #expect(client.markedText.isEmpty, "the next syllable is direct again")
+        #expect(client.document == "ㄱㄴ")
     }
 
     @Test("Invalid selection commits old real text and finalizes fallback on mode/focus changes")
