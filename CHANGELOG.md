@@ -5,6 +5,14 @@ All notable changes to PriType-Swift will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.10.1] - 2026-11-29 (Stable)
+
+### 수정 (윈도우식 직접 입력, 실험 기능)
+- Ghostty 같은 터미널에서 직접 입력을 켜 두면 첫 자모가 바로 셸로 넘어가 `한국어`가 `ㅎ한국`으로 입력되던 문제를 고쳤습니다. 이제 앱이 커서 앞 글자를 읽어 줄 수 있다고 확인되기 전까지는 실제 텍스트 대신 조합 표시로 입력합니다. 앱마다 처음 한 음절만 밑줄이 보이고, 그 뒤로는 실제 텍스트로 입력합니다. Ghostty처럼 글자를 읽어 주지 않는 앱은 계속 조합 표시로 입력합니다.
+
+### 빌드
+- CI는 main으로 가는 PR에서만 실행하고, 문서만 바뀐 PR은 건너뜁니다. 릴리스 워크플로는 태그가 가리키는 커밋을 직접 테스트합니다.
+
 ## [2.10.0] - 2026-11-29 (Stable)
 
 ### 추가 (설정 창)
