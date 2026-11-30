@@ -17,7 +17,7 @@ import PriTypeIMKHarness
 struct DoubleSpacePeriodTests {
     /// Marked text, and the syllable written as real text: a Space after
     /// either finds nothing being composed.
-    private func start(_ directInsertion: Bool) -> (IMKHarness, IMKHarness.Field, restore: () -> Void) {
+    private func start(directInsertion: Bool) -> (IMKHarness, IMKHarness.Field, restore: () -> Void) {
         let config = ConfigurationManager.shared
         let saved = config.experimentalDirectInsertion
         config.experimentalDirectInsertion = directInsertion
@@ -32,7 +32,7 @@ struct DoubleSpacePeriodTests {
 
     @Test("After arrow keys", arguments: [false, true])
     func afterArrowKeys(directInsertion: Bool) {
-        let (harness, field, restore) = start(directInsertion)
+        let (harness, field, restore) = start(directInsertion: directInsertion)
         defer { restore() }
         harness.type(Dubeolsik.keys(for: "한국"))
         harness.press(.left)
@@ -43,7 +43,7 @@ struct DoubleSpacePeriodTests {
 
     @Test("After a click that committed the syllable", arguments: [false, true])
     func afterAClickCommit(directInsertion: Bool) {
-        let (harness, field, restore) = start(directInsertion)
+        let (harness, field, restore) = start(directInsertion: directInsertion)
         defer { restore() }
         harness.type(Dubeolsik.keys(for: "한국"))
         harness.click()
@@ -53,7 +53,7 @@ struct DoubleSpacePeriodTests {
 
     @Test("After pasted text", arguments: [false, true])
     func afterAPaste(directInsertion: Bool) {
-        let (harness, field, restore) = start(directInsertion)
+        let (harness, field, restore) = start(directInsertion: directInsertion)
         defer { restore() }
         harness.type(Dubeolsik.keys(for: "한"))
         harness.keyDown(keyCode: 9, characters: "v", modifiers: .command)
@@ -64,7 +64,7 @@ struct DoubleSpacePeriodTests {
 
     @Test("After text typed in English mode", arguments: [false, true])
     func afterEnglishText(directInsertion: Bool) {
-        let (harness, field, restore) = start(directInsertion)
+        let (harness, field, restore) = start(directInsertion: directInsertion)
         defer { restore() }
         harness.toggle()
         harness.type("abc")
@@ -75,7 +75,7 @@ struct DoubleSpacePeriodTests {
 
     @Test("After typing in another app and coming back", arguments: [false, true])
     func afterTypingElsewhere(directInsertion: Bool) {
-        let (harness, field, restore) = start(directInsertion)
+        let (harness, field, restore) = start(directInsertion: directInsertion)
         defer { restore() }
         harness.type(Dubeolsik.keys(for: "한국"))
         let other = harness.makeField(bundleID: "com.pritype.other")
@@ -90,10 +90,11 @@ struct DoubleSpacePeriodTests {
 
     @Test("In another field behind the same client, for that field's sentence", arguments: [false, true])
     func inAnotherFieldOfOneClient(directInsertion: Bool) {
-        let (harness, field, restore) = start(directInsertion)
+        let (harness, field, restore) = start(directInsertion: directInsertion)
         defer { restore() }
         harness.type(Dubeolsik.keys(for: "학교"))
-        // Another field of the same web page: same client, other text.
+        // The same controller and client, activated again with another field
+        // in front: back in the app, by a click into another field of the page.
         field.controller.deactivateServer(field.client)
         field.client.showOtherField("가나")
         harness.focus(field)
@@ -107,7 +108,7 @@ struct DoubleSpacePeriodTests {
 
     @Test("The first space after text the composer did not write is the app's to type", arguments: [false, true])
     func firstSpaceIsTheApps(directInsertion: Bool) {
-        let (harness, field, restore) = start(directInsertion)
+        let (harness, field, restore) = start(directInsertion: directInsertion)
         defer { restore() }
         harness.type(Dubeolsik.keys(for: "한국"))
         harness.press(.left)
@@ -124,7 +125,7 @@ struct DoubleSpacePeriodTests {
     @Test("Not after punctuation, a space or nothing", arguments: [false, true])
     func notAfterPunctuation(directInsertion: Bool) {
         for (text, expected) in [("한.", "한.  "), ("한 ", "한   "), ("", "  ")] {
-            let (harness, field, restore) = start(directInsertion)
+            let (harness, field, restore) = start(directInsertion: directInsertion)
             defer { restore() }
             field.client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
             harness.type("  ")
@@ -134,7 +135,7 @@ struct DoubleSpacePeriodTests {
 
     @Test("Mid-text, the space before the caret is the one replaced", arguments: [false, true])
     func midText(directInsertion: Bool) {
-        let (harness, field, restore) = start(directInsertion)
+        let (harness, field, restore) = start(directInsertion: directInsertion)
         defer { restore() }
         field.client.insertText("가나", replacementRange: NSRange(location: NSNotFound, length: 0))
         field.client.placeCaret(at: 1)
@@ -146,7 +147,7 @@ struct DoubleSpacePeriodTests {
     /// nothing back (`DirectInsertionAdapter.hostReadsBack`).
     @Test("A host that shows none of its text gets both spaces")
     func hostThatHidesItsText() {
-        let (harness, field, restore) = start(false)
+        let (harness, field, restore) = start(directInsertion: false)
         defer { restore() }
         field.client.hidesText = true
         harness.type(Dubeolsik.keys(for: "한국"))
@@ -158,7 +159,7 @@ struct DoubleSpacePeriodTests {
 
     @Test("A shortcut between two spaces keeps them two spaces", arguments: [false, true])
     func shortcutBetweenTheSpaces(directInsertion: Bool) {
-        let (harness, field, restore) = start(directInsertion)
+        let (harness, field, restore) = start(directInsertion: directInsertion)
         defer { restore() }
         harness.type(Dubeolsik.keys(for: "나 가"))
         harness.press(.space)
@@ -169,13 +170,52 @@ struct DoubleSpacePeriodTests {
         #expect(field.client.text == "나  가 ", "the second space did not follow the first")
     }
 
-    @Test("A Space with ⌃, ⌥ or ⌘ between two spaces keeps them two spaces", arguments: [false, true])
-    func modifiedSpaceBetweenTheSpaces(directInsertion: Bool) {
-        let (harness, field, restore) = start(directInsertion)
+    @Test("A Space with ⌃, ⌥ or ⌘ between two spaces keeps them two spaces",
+          arguments: [false, true], [NSEvent.ModifierFlags.control, .option, .command])
+    func modifiedSpaceBetweenTheSpaces(directInsertion: Bool, modifier: NSEvent.ModifierFlags) {
+        let (harness, field, restore) = start(directInsertion: directInsertion)
         defer { restore() }
         harness.type(Dubeolsik.keys(for: "한국"))
         harness.press(.space)
-        harness.press(.space, modifiers: .control)
+        harness.press(.space, modifiers: modifier)
+        harness.press(.space)
+        #expect(field.client.text == "한국  ")
+    }
+
+    @Test("A Space with ⌃, ⌥ or ⌘ is not the first of a pair either",
+          arguments: [NSEvent.ModifierFlags.control, .option, .command])
+    func modifiedSpaceBeforeASpace(modifier: NSEvent.ModifierFlags) {
+        let (harness, field, restore) = start(directInsertion: false)
+        defer { restore() }
+        field.client.insertText("한 ", replacementRange: NSRange(location: NSNotFound, length: 0))
+        harness.press(.space, modifiers: modifier)
+        harness.press(.space)
+        #expect(field.client.text == "한  ", "the space before the caret was typed before the shortcut")
+    }
+
+    @Test("A Return between two spaces keeps them two spaces", arguments: [false, true])
+    func returnBetweenTheSpaces(directInsertion: Bool) {
+        let (harness, field, restore) = start(directInsertion: directInsertion)
+        defer { restore() }
+        harness.type(Dubeolsik.keys(for: "한"))
+        harness.press(.space)
+        harness.press(.return)
+        // The caret back after 한 and its space, as an Undo of the Return leaves it.
+        field.client.placeCaret(at: 2)
+        harness.press(.space)
+        #expect(field.client.text == "한  \n")
+    }
+
+    @Test("The Hanja key between two spaces keeps them two spaces", arguments: [false, true])
+    func hanjaKeyBetweenTheSpaces(directInsertion: Bool) {
+        let (harness, field, restore) = start(directInsertion: directInsertion)
+        defer { restore() }
+        harness.type(Dubeolsik.keys(for: "한국"))
+        harness.press(.left)
+        harness.press(.right)
+        harness.press(.space)
+        harness.pressHanjaKey()
+        harness.candidates.dismiss()
         harness.press(.space)
         #expect(field.client.text == "한국  ")
     }
@@ -194,7 +234,7 @@ struct DoubleSpacePeriodTests {
 
     @Test("A Space held down types spaces, after text typed here", arguments: [false, true])
     func heldSpaceAfterTypedText(directInsertion: Bool) {
-        let (harness, field, restore) = start(directInsertion)
+        let (harness, field, restore) = start(directInsertion: directInsertion)
         defer { restore() }
         harness.type(Dubeolsik.keys(for: "한국"))
         harness.press(.space)
@@ -202,10 +242,33 @@ struct DoubleSpacePeriodTests {
         #expect(field.client.text == "한국    ")
     }
 
+    @Test("A Space pressed right after one that was held is the first of a pair, not the second",
+          arguments: [false, true])
+    func pressAfterAHeldSpace(directInsertion: Bool) {
+        let (harness, field, restore) = start(directInsertion: directInsertion)
+        defer { restore() }
+        field.client.insertText("한", replacementRange: NSRange(location: NSNotFound, length: 0))
+        // The key was already down when the field got focus: its repeats arrive, its press did not.
+        repeatSpace(harness, in: field)
+        harness.press(.space)
+        #expect(field.client.text == "한  ")
+    }
+
+    @Test("A double space right after coming back to a field still ends the sentence", arguments: [false, true])
+    func rightAfterComingBack(directInsertion: Bool) {
+        let (harness, field, restore) = start(directInsertion: directInsertion)
+        defer { restore() }
+        harness.type(Dubeolsik.keys(for: "한국"))
+        harness.blur()
+        harness.focus(field)
+        harness.type("  ")
+        #expect(field.client.text == "한국. ")
+    }
+
     @Test("A Space held down types spaces and asks the host nothing, after text the composer did not write",
           arguments: [false, true])
     func heldSpaceAfterOtherText(directInsertion: Bool) {
-        let (harness, field, restore) = start(directInsertion)
+        let (harness, field, restore) = start(directInsertion: directInsertion)
         defer { restore() }
         harness.type(Dubeolsik.keys(for: "한국"))
         harness.press(.left)

@@ -6,9 +6,10 @@ import PriTypeIMKHarness
 /// Every order in which IMK tells the input method of an app switch, with
 /// every spacing between the calls, played one by one.
 ///
-/// A person leaves a field and types a syllable into a field of another app.
-/// What IMK does around that was recorded on 2026-11-30 from 56 switches among
-/// five apps (ARCHITECTURE.md, "조합 종료 단일 경로"):
+/// A person leaves a field and types a syllable into another one, of another
+/// app or of another window of the same app. What IMK does around that was
+/// recorded on 2026-11-30 from 56 switches among five apps (ARCHITECTURE.md,
+/// "조합 종료 단일 경로"):
 ///
 /// - It deactivates the old controller and activates the new one, in either
 ///   order; a click activates the new one only with its first key.
@@ -26,8 +27,10 @@ import PriTypeIMKHarness
 /// Whatever the order: the syllable typed in the old field stays there, the
 /// new field gets its syllable whole, and a second commit changes nothing.
 ///
-/// Only what was recorded is listed. The churn rules are bets on what IMK
-/// does, and outside it they lose: a pass back through a live field of the
+/// The first test plays more than was recorded: every position of the two
+/// calls among the keys, with time before any of them. The others list only
+/// what was recorded, because the churn rules are bets on what IMK does, and
+/// outside it they lose: a pass back through a live field of the
 /// same app leaves the syllable in it; a first controller not left within
 /// `churnWindow` of taking over commits its jamo where no field shows it; and
 /// a syllable carried by a pass back is committed, ending it, when the next
@@ -89,7 +92,8 @@ struct LifecycleOrderTests {
         var directInsertion: Bool
         /// Whether the field left behind still shows a syllable being typed.
         var oldIsComposing: Bool
-        /// Whether both fields belong to one app: two windows of TextEdit.
+        /// Whether both fields belong to one app: two windows of TextEdit,
+        /// each with its own controller and client.
         var sameApp: Bool
 
         var description: String {
@@ -144,6 +148,22 @@ struct LifecycleOrderTests {
         // Real text is written where the field was activated before its first
         // key by more than the churn lasts; anywhere else the syllable is marked.
         #expect(tally.wroteRealText == (variant.directInsertion ? 44 : 0))
+        report(tally, variant)
+    }
+
+    /// The old app's deactivation arrives while the new field's first key is
+    /// inside a call into its host (recorded once, TextEdit to KakaoTalk).
+    @Test("The old field's deactivation nested in the new field's first key ends neither syllable",
+          arguments: Variant.all)
+    func oldDeactivationInsideTheFirstKey(variant: Variant) {
+        let orders = Self.interleavings(of: [[.activateNew], Self.keys.indices.map(Event.key)])
+        var tally = Tally()
+        for order in orders {
+            for spacing in Self.spacings(of: order, pauses: { $0 > 0 ? [.none, .pastChurn] : [.none] }) {
+                tally.add(play(order, spacing: spacing, variant: variant, deactivatesOldInsideKey: 0))
+            }
+        }
+        #expect(orders.count == 4 && tally.runs == 4 * 8)
         report(tally, variant)
     }
 
@@ -259,7 +279,8 @@ struct LifecycleOrderTests {
     }
 
     /// Plays one order. Returns what went wrong, if anything.
-    private func play(_ order: [Event], spacing: [Pause], variant: Variant) -> (failure: String?, wroteRealText: Bool) {
+    private func play(_ order: [Event], spacing: [Pause], variant: Variant,
+                      deactivatesOldInsideKey nested: Int? = nil) -> (failure: String?, wroteRealText: Bool) {
         let config = ConfigurationManager.shared
         let savedPolicy = config.experimentalDirectInsertion
         config.experimentalDirectInsertion = variant.directInsertion
@@ -310,7 +331,19 @@ struct LifecycleOrderTests {
             case .activateRetired: retired.controller.activateServer(retired.client)
             case .deactivateRetired: retired.controller.deactivateServer(retired.client)
             case .keyToRetired: press(Self.keys[0], into: retired)
-            case .key(let index): press(Self.keys[index], into: new)
+            case .key(let index):
+                var nestedIsDelivered = index != nested
+                if index == nested {
+                    // Inside the first call the key makes into its host.
+                    new.client.onEveryCall = { _ in
+                        guard !nestedIsDelivered else { return }
+                        nestedIsDelivered = true
+                        old.controller.deactivateServer(old.client)
+                    }
+                }
+                press(Self.keys[index], into: new)
+                new.client.onEveryCall = nil
+                if !nestedIsDelivered { problems.append("key \(index) made no call to nest the deactivation in") }
             }
             // Engine, adapter and host agree on the new field's syllable while
             // its controller owns the engine: after its keys, and after an

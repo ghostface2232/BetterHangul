@@ -153,8 +153,8 @@ struct ReviewFixRegressionTests {
         defer { harness.finish() }
         harness.toggle()
         harness.type("a ")
-        // Web fields share one client: focus moving between them is a
-        // deactivation and an activation of the same client.
+        // The web fields of a window share one controller and client: left
+        // and come back to, it may front another of them.
         harness.blur()
         harness.focus(field)
         harness.press(.space)

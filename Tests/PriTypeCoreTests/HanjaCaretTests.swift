@@ -6,9 +6,11 @@ import PriTypeIMKHarness
 /// A Hanja lookup is for the word at the caret of the field in front, and a
 /// candidate replaces that word where it stands.
 ///
-/// The cases here were found by `InputSequenceTests`' Hanja run, which types
+/// The first cases were found by `InputSequenceTests`' Hanja run, which types
 /// dictionary words and moves the caret, the field and the host's answers
-/// around a lookup. Each is the shortest sequence that showed the defect.
+/// around a lookup: each is the shortest sequence that showed its defect. The
+/// rest pin what was decided about the remembered word: where it is kept,
+/// when it starts over, and what that costs.
 @Suite("Hanja at the caret", .serialized)
 @MainActor
 struct HanjaCaretTests {
@@ -25,8 +27,10 @@ struct HanjaCaretTests {
         return (harness, field, { harness.finish(); config.experimentalDirectInsertion = saved })
     }
 
-    /// Focus moves to another field of the same web page: one client object
-    /// stands for both, so IMK deactivates and activates the same client.
+    /// The app is left and come back to by a click into another field of the
+    /// same web page: one controller and client stand for both fields, and
+    /// IMK deactivates and activates them. (Moving between two fields inside
+    /// the page activates nothing, and with nothing marked says nothing.)
     private func switchField(_ harness: IMKHarness, _ field: IMKHarness.Field, to text: String) {
         field.controller.deactivateServer(field.client)
         field.client.showOtherField(text)
@@ -75,6 +79,20 @@ struct HanjaCaretTests {
         // The word the candidates were for can no longer be found: nothing is
         // replaced, and nothing typed in its place.
         #expect(field.client.text == "한국", "not 한국국")
+    }
+
+    @Test("A caret that has left a syllable written as real text is not followed by a read of the place it left")
+    func noReadWhereTheCaretLeft() {
+        let (harness, field, restore) = start(directInsertion: true)
+        defer { restore() }
+        harness.type(Dubeolsik.keys(for: "가 수"))
+        // The client now fronts other text, with the caret at its start:
+        // the offsets of 수 name something else there.
+        field.client.showOtherField("abcdef")
+        field.client.placeCaret(at: 0)
+        field.client.resetQueryCounts()
+        #expect(field.controller.validateLiveText() == false)
+        #expect(field.client.substringQueries == 0, "the caret alone says the syllable is not before it")
     }
 
     @Test("A candidate for a syllable written as real text replaces it in place")
@@ -158,26 +176,17 @@ struct HanjaCaretTests {
         defer { restore() }
         field.client.hidesText = true
         harness.type(Dubeolsik.keys(for: "한국"))
-        // IMK retires controllers often (Electron), and hands the field's
-        // client to a new one. What was typed is remembered by client, not by
-        // controller or session, so it outlives both.
+        // What was typed is remembered by client, not by controller or
+        // session: a session is made anew on every reactivation, and the word
+        // must outlive it. A client handed to another controller is the same
+        // case taken further. (The 2026-11-30 recording showed none: there
+        // each controller kept its own client.)
         let renewed = PriTypeInputController(server: nil, delegate: nil, client: nil)!
         field.controller.deactivateServer(field.client)
         renewed.activateServer(field.client)
         defer { renewed.deactivateServer(field.client) }
         harness.pressHanjaKey()
         #expect(harness.candidates.entries.first?.hangul == "한국")
-    }
-
-    @Test("A double space right after coming back to a field still ends the sentence")
-    func doubleSpaceBackInTheSameField() {
-        let (harness, field, restore) = start()
-        defer { restore() }
-        harness.type(Dubeolsik.keys(for: "한국"))
-        harness.blur()
-        harness.focus(field)
-        harness.type("  ")
-        #expect(field.client.text == "한국. ")
     }
 
     @Test("A word carried on after its field was left and come back to is looked up from there on")
@@ -191,6 +200,7 @@ struct HanjaCaretTests {
         harness.pressHanjaKey()
         // The price of not joining two fields of one client: nothing tells
         // this field from another one behind the same client.
+        #expect(harness.candidates.isVisible)
         #expect(harness.candidates.entries.allSatisfy { $0.hangul == "국" })
     }
 

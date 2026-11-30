@@ -144,8 +144,9 @@ public class HangulComposer: @unchecked Sendable {
 
     /// A controller took the engine over: its field was activated, or a key
     /// reached it first. The client may be the one that was left, now fronting
-    /// another field (every web field of a Chromium window shares one), so the
-    /// key history ends here, and the next key starts a new word
+    /// another field (every web field of a Chromium window shares one, and a
+    /// person can come back to the app by a click into another of them), so
+    /// the key history ends here, and the next key starts a new word
     /// (`startWordAfterActivation`).
     public func noteActivation() {
         forgetKeyHistory()
@@ -157,7 +158,8 @@ public class HangulComposer: @unchecked Sendable {
 
     /// The first key after an activation: what the buffer holds may have been
     /// typed in another field of the same client, so the word this key starts
-    /// is not joined to it (강 in one web field and 수 in the next are not 강수).
+    /// is not joined to it (강 in one web field, and 수 in the next after coming
+    /// back to the app there, are not 강수).
     /// Until this key the buffer stands, for a lookup back in the same field.
     private func startWordAfterActivation() {
         guard bufferPredatesActivation else { return }
@@ -355,23 +357,25 @@ public class HangulComposer: @unchecked Sendable {
             return false
         }
         
-        // Global context invalidation:
-        // Any navigation or confirmation key (Arrow, Tab, Return) invalidates our local text context
-        // because the cursor has likely moved, changing the text before it.
         let keyCode = event.keyCode
         startWordAfterActivation()
         let isShortcut = !event.modifierFlags.intersection([.command, .control, .option]).isEmpty
         // Two spaces are a pair only when each is a press of the plain key, with
         // no other key between them. A Space held down is neither: it types
         // spaces, or scrolls a page, and the host is not read on every repeat.
-        if keyCode != KeyCode.space || isShortcut || event.isARepeat {
-            textConvenience.resetSpaceState()
+        // Such a key does not follow a space, and no space follows it.
+        let breaksSpacePair = keyCode != KeyCode.space || isShortcut || event.isARepeat
+        if breaksSpacePair { textConvenience.resetSpaceState() }
+        defer {
+            if breaksSpacePair { textConvenience.resetSpaceState() }
         }
         let followsBackspace = previousKeyWasBackspace
         // Only a plain Backspace counts: ⌘⌫ and ⌥⌫ delete a line or a word, so the
         // key after them is not continuing anything the rewrite guard cares about.
         let isPlainBackspace = keyCode == KeyCode.backspace && !isShortcut
         previousKeyWasBackspace = isPlainBackspace
+        // Any navigation or confirmation key (Arrow, Tab, Return) invalidates our local text context
+        // because the cursor has likely moved, changing the text before it.
         if keyCode == KeyCode.leftArrow || keyCode == KeyCode.rightArrow ||
            keyCode == KeyCode.upArrow || keyCode == KeyCode.downArrow ||
            keyCode == KeyCode.tab || keyCode == KeyCode.return || keyCode == KeyCode.numpadEnter {
@@ -678,6 +682,8 @@ public class HangulComposer: @unchecked Sendable {
     public func triggerHanjaLookup() {
         // A lookup queued just before the setting was turned off.
         guard ConfigurationManager.shared.hanjaEnabled else { return }
+        // A key like any other between two spaces, though it bypasses `handle`.
+        textConvenience.resetSpaceState()
         // Toggle behavior: if already showing, dismiss
         if candidatePresenter.isVisible {
             candidatePresenter.dismiss()

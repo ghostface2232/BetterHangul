@@ -16,8 +16,8 @@ import PriTypeIMKHarness
 ///
 /// Seeded, so a failure names the sequence that produced it and repeats.
 ///
-/// Two runs share the steps. The first plays all of them and checks promises
-/// about keys and fields: a consumed key wrote something, a field without focus
+/// Three runs share the steps. The first plays all but the Hanja run's own
+/// and checks promises about keys and fields: a consumed key wrote something, a field without focus
 /// was left alone, a second commit changed nothing. What that run catches,
 /// measured by putting each fixed defect back: the duplicate-key window that
 /// swallowed a fast second press (141 of 4,000 sequences), and the double-space
@@ -96,21 +96,23 @@ private enum Step: CaseIterable {
     /// Steps after which every keystroke typed is still in the document, where
     /// it was typed, in the order it was typed. The rest edit what is there:
     /// they delete it, type over it, type into the middle of it, or replace it
-    /// with Hanja — or, in a host that silently drops replacement ranges, put a
-    /// rewrite at the caret, which only `ClientCompatibilityPolicy` can know of.
+    /// with Hanja, or bring another document in front — or, in a host that
+    /// silently drops replacement ranges, put a rewrite at the caret, which
+    /// only `ClientCompatibilityPolicy` can know of.
     var keepsKeystrokes: Bool {
         switch self {
         case .typeBackspace, .typeArrow, .moveCaret, .selectText,
              .hanjaLookup, .chooseCandidate, .hostIgnoresRanges,
-             .typeWord, .dismissCandidates, .clickOutsideCandidates,
-             .reactivate, .switchFieldBehindClient:
+             .dismissCandidates, .clickOutsideCandidates, .switchFieldBehindClient:
             return false
         default:
             return true
         }
     }
 
-    static let keepingKeystrokes = general.filter(\.keepsKeystrokes)
+    /// With the two steps of the Hanja run that edit nothing: a word typed,
+    /// and the app left and come back to.
+    static let keepingKeystrokes = (general + [.typeWord, .reactivate]).filter(\.keepsKeystrokes)
 
     /// The steps the other two runs draw from. Random letters almost never
     /// spell a word the dictionary knows, so those runs look up single
@@ -354,7 +356,9 @@ private final class SequenceRun {
             focus(focusedIndex)
 
         case .switchFieldBehindClient:
-            // Another field of the same web page: same client, other text.
+            // The same controller and client, activated again with other text
+            // in front: back in the app by a click into another field of the
+            // page. (Moving between fields inside a page activates nothing.)
             focused.controller.deactivateServer(focused.client)
             focused.client.showOtherField(choices.pick(["", "가나", "abc "]))
             focus(focusedIndex)
@@ -382,9 +386,8 @@ private final class SequenceRun {
         let composer = PriTypeInputController.sharedComposer
         let client = focused.client
         let remembered = composer.localTextBuffer
-        // With nothing remembered and nothing being typed, an unseen move has
-        // nothing left to mislead: forgotten now, not at the next lookup.
-        if remembered.isEmpty, composer.preeditForDisplay.isEmpty { caretMovedUnseenIn = [] }
+        // Now, not at the next lookup.
+        forgetUnseenMovesIfNothingIsTyped()
         // A host dropping edits, or putting them elsewhere, holds what only it
         // knows, and one that names no caret or whose reports trail its text
         // cannot say where a candidate went; the two exemptions of a lookup
@@ -413,16 +416,18 @@ private final class SequenceRun {
         retired.client.ignoresEdits = true
 
         let activatesBriefly = choices.chance(2)
-        let bouncesBack = activatesBriefly && choices.chance(2)
+        let passesBack = activatesBriefly && choices.chance(2)
         var leftDeactivated = false
         if activatesBriefly { harness.activateAhead(retired) }
-        if bouncesBack || choices.chance(2) {
+        if passesBack || choices.chance(2) {
             left.controller.deactivateServer(left.client)
             leftDeactivated = true
         }
         typeLetter(via: retired)
-        if bouncesBack {
+        if passesBack {
+            // As KakaoTalk does when it is left (`LifecycleOrderTests`).
             left.controller.activateServer(left.client)
+            left.controller.commitComposition(left.client)
             left.controller.deactivateServer(left.client)
         }
         if activatesBriefly { retired.controller.deactivateServer(retired.client) }
@@ -509,10 +514,17 @@ private final class SequenceRun {
     }
     private var fieldChangedUnseenIn: Set<Int> = []
 
+    /// With nothing remembered and nothing being typed, an unseen move has
+    /// nothing left to mislead.
+    private func forgetUnseenMovesIfNothingIsTyped() {
+        let composer = PriTypeInputController.sharedComposer
+        if composer.localTextBuffer.isEmpty, composer.preeditForDisplay.isEmpty { caretMovedUnseenIn = [] }
+    }
+
     /// Whether the buffer may hold a word that is not before the caret, for
     /// one of the two reasons above.
     private var bufferMayBeElsewhere: Bool {
-        if PriTypeInputController.sharedComposer.localTextBuffer.isEmpty { caretMovedUnseenIn = [] }
+        forgetUnseenMovesIfNothingIsTyped()
         return caretMovedUnseen || fieldChangedUnseen
     }
 

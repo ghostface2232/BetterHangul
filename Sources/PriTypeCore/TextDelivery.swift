@@ -511,12 +511,10 @@ final class DirectInsertionAdapter: BaseClientAdapter {
             return false
         }
 
-        let selection = client.selectedRange()
-        let actual = client.attributedSubstring(from: range)?.string
         guard DirectInsertionPlanner.liveRegionIsVerified(
-            selectionRange: selection,
+            selectionRange: client.selectedRange(),
             liveRange: range,
-            actualSubstring: actual,
+            actualSubstring: client.attributedSubstring(from: range)?.string,
             expectedText: text
         ) else {
             state = .idle

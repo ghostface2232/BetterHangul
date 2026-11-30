@@ -156,8 +156,9 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         }
         if Self.sharedController !== self {
             servingSince = Self.now()
-            // What was typed belongs to the field it was typed in, and web fields
-            // share one client: a reactivation may be another field.
+            // What was typed belongs to the field it was typed in, and the web
+            // fields of a window share one controller and client: a
+            // reactivation may find another of them in front.
             composer.noteActivation()
             Self.sharedController = self
         }
