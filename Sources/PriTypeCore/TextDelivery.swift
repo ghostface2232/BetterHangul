@@ -465,7 +465,13 @@ final class DirectInsertionAdapter: BaseClientAdapter {
         state = .idle
         preparedLiveRange = nil
         keyCommittedMarkedText = false
+        endings &+= 1
     }
+
+    /// How many times the composition has been ended from outside
+    /// (`resetPreeditTracking`). A commit the host nests in a question about
+    /// its caret ends it between that question and the write it was asked for.
+    private var endings = 0
 
     var requiresMarkedTextFinalize: Bool {
         state == .markedFallback
@@ -647,7 +653,11 @@ final class DirectInsertionAdapter: BaseClientAdapter {
             return
         }
 
+        let endings = self.endings
         let selection = client.selectedRange()
+        // A commit the host nested in the question has ended the syllable, and
+        // written it: nothing is left to write here.
+        guard endings == self.endings else { return }
         guard !hostReportsLag, !mayStillBeRetired,
               DirectInsertionPlanner.isUsableCollapsedSelection(selection) else {
             state = .markedFallback
@@ -656,7 +666,9 @@ final class DirectInsertionAdapter: BaseClientAdapter {
             DebugLogger.log("DirectInsertionAdapter: no trustworthy caret, or a controller IMK may yet retire; composing as marked text")
             return
         }
-        guard hostReadsBack(before: selection) else {
+        let readsBack = hostReadsBack(before: selection)
+        guard endings == self.endings else { return }
+        guard readsBack else {
             state = .markedFallback
             preparedLiveRange = nil
             renderMarkedFallback(text)

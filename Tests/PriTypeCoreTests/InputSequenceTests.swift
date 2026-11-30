@@ -178,6 +178,9 @@ private final class SequenceRun {
         PriTypeInputController.resetSystemModeTracking()
         fields = [harness.makeField(bundleID: "com.pritype.sequence.a"),
                   harness.makeField(bundleID: "com.pritype.sequence.b")]
+        // Remembered for the life of the process, so set here: a seed run alone
+        // must meet the same hosts as one run after 3,999 others.
+        fields.forEach { DirectInsertionAdapter.noteReadsBack($0.client.bundleID) }
         ledgers = fields.map { _ in [] }
         harness.focus(fields[0])
     }
@@ -384,8 +387,11 @@ private final class SequenceRun {
         let target = retired ?? focused
         let candidatesWereOpen = harness.candidates.isVisible
         let callsBefore = target.client.calls.count
+        // The host's side of a key, as the harness runs it (`IMKHarness.keyDown`):
+        // a host can act on a key the input method handled too.
+        focused.client.keyDownWillReachInputMethod()
         let handled = target.controller.handle(event, client: target.client)
-        if !handled { focused.client.performHostAction(for: event) }
+        focused.client.finishKeyDown(event, handledByInputMethod: handled)
         lastKey = (event, target)
 
         // A key the input method consumed must have produced something. A
@@ -399,6 +405,14 @@ private final class SequenceRun {
         if handled, !candidatesWereOpen {
             #expect(target.client.calls.count > callsBefore,
                     "a consumed key wrote nothing into the host at: \(trail)")
+        }
+        // Engine, adapter and host agree on the syllable being typed, in the
+        // field a key was typed into. Not while the host drops the key's edits:
+        // what it kept is settled when it takes edits again.
+        let client = focused.client
+        if retired == nil, !client.ignoresEdits, let disagreement = LiveSyllable.disagreement(
+            in: focused, hostAnswersTruly: !client.freezeReports && !client.ignoresReplacementRange) {
+            Issue.record("\(disagreement) at: \(trail)")
         }
     }
 
