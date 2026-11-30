@@ -134,6 +134,16 @@ struct RemoteModifierTests {
         #expect(actions.snapshot == ["toggle"])
     }
 
+    @Test("A repeat of a remote modifier held since before the tap started is no tap")
+    func repeatOfUnseenPress() throws {
+        let (tap, actions) = makeTap()
+        let held = try remote(Self.command)
+        held.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+        _ = send(tap, .flagsChanged, held)
+        _ = send(tap, .flagsChanged, try remote(0, at: 1.1))
+        #expect(actions.snapshot.isEmpty)
+    }
+
     @Test("A remote tap in an excluded app is the app's")
     func excludedApp() throws {
         let (tap, actions) = makeTap()

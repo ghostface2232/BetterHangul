@@ -74,11 +74,17 @@ struct RemoteModifierTap {
 
     /// Follow a remote flagsChanged event. Returns the shared bit of a modifier
     /// tapped alone, on its release.
-    mutating func observe(flags: UInt64, at time: TimeInterval) -> UInt64? {
+    mutating func observe(flags: UInt64, isRepeat: Bool = false, at time: TimeInterval) -> UInt64? {
         let now = flags & Self.sharedBits
         let pressed = now & ~held
         let released = held & ~now
         held = now
+        // A repeat of a key held since before `reset()` shows it down for the
+        // first time; that press was the app's, so it starts no tap.
+        if isRepeat {
+            if pressed != 0 { interrupt() }
+            return nil
+        }
         if pressed != 0 {
             // A tap starts only with nothing else held.
             if now == pressed && pressed.nonzeroBitCount == 1 {

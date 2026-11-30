@@ -761,7 +761,7 @@ public final class RightCommandSuppressor: Sendable {
             state.remoteTap.interrupt()
             return nil
         }
-        return state.remoteTap.observe(flags: flags, at: eventTime(of: event))
+        return state.remoteTap.observe(flags: flags, isRepeat: isAutorepeat(event), at: eventTime(of: event))
     }
 
     /// Whether `binding` is a lone modifier whose pair shares `bit`.
