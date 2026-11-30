@@ -142,6 +142,34 @@ public class HangulComposer: @unchecked Sendable {
         textConvenience.resetSpaceState()
     }
 
+    /// A controller took the engine over: its field was activated, or a key
+    /// reached it first. The client may be the one that was left, now fronting
+    /// another field (every web field of a Chromium window shares one), so the
+    /// key history ends here, and the next key starts a new word
+    /// (`startWordAfterActivation`).
+    public func noteActivation() {
+        forgetKeyHistory()
+        bufferPredatesActivation = true
+    }
+
+    /// Whether no key has been handled since the last activation (`noteActivation`).
+    private var bufferPredatesActivation = false
+
+    /// The first key after an activation: what the buffer holds may have been
+    /// typed in another field of the same client, so the word this key starts
+    /// is not joined to it (강 in one web field and 수 in the next are not 강수).
+    /// Until this key the buffer stands, for a lookup back in the same field.
+    /// A Space keeps it: it ends the word by itself, and it may be the first of
+    /// a double space ending a sentence typed before the field was left — an
+    /// edit checked against the host's own text before it is made.
+    private func startWordAfterActivation(keyCode: UInt16) {
+        guard bufferPredatesActivation else { return }
+        bufferPredatesActivation = false
+        if keyCode != KeyCode.space {
+            localTextBuffer = ""
+        }
+    }
+
     /// Start judging the Latin layout from what it puts on the letter keys
     /// (`LatinLayoutProbe`), for a layout just selected. Main thread only.
     func assumeLatinLayout(lettersTypingOtherwise keys: Set<UInt16>) {
@@ -325,6 +353,7 @@ public class HangulComposer: @unchecked Sendable {
         // Any navigation or confirmation key (Arrow, Tab, Return) invalidates our local text context
         // because the cursor has likely moved, changing the text before it.
         let keyCode = event.keyCode
+        startWordAfterActivation(keyCode: keyCode)
         let followsBackspace = previousKeyWasBackspace
         // Only a plain Backspace counts: ⌘⌫ and ⌥⌫ delete a line or a word, so the
         // key after them is not continuing anything the rewrite guard cares about.
@@ -653,10 +682,14 @@ public class HangulComposer: @unchecked Sendable {
         
         // With no active client there is nothing to look up in and nowhere to put a
         // choice. The last key's adapter would read the field that was left behind.
-        guard let delegate = PriTypeInputController.sharedController?.currentAdapter else {
+        guard let controller = PriTypeInputController.sharedController,
+              let delegate = controller.currentAdapter else {
             DebugLogger.log("Hanja: No active client")
             return
         }
+        // The lookup is for the word at the caret. A syllable written as real
+        // text that the caret has left is not that word.
+        _ = controller.validateLiveText()
         _ = handleHanjaLookup(delegate: delegate)
     }
     
@@ -769,6 +802,13 @@ public class HangulComposer: @unchecked Sendable {
                     guard let originalID = snapshotClientID,
                           ObjectIdentifier(client as AnyObject) == originalID else {
                         DebugLogger.log("Hanja: Client changed since show — aborting selection")
+                        self.hanjaMode = false
+                        return
+                    }
+                    // As at the lookup. A syllable the caret has left since the
+                    // candidates came up is not theirs to replace any more.
+                    if PriTypeInputController.sharedController?.validateLiveText() == false {
+                        DebugLogger.log("Hanja: the caret left the syllable since show — aborting selection")
                         self.hanjaMode = false
                         return
                     }

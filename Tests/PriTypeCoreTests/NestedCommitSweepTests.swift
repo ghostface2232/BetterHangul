@@ -73,6 +73,67 @@ struct NestedCommitSweepTests {
         }
     }
 
+    /// The same for a candidate being chosen: the commit arrives inside a call
+    /// the choice makes. The word is replaced once, or left as typed.
+    @Test("A candidate lands once, or not at all, wherever the commit falls",
+          arguments: Delivery.allCases, ["한국", "한", "한국 수"])
+    func commitInsideEachCallOfAChoice(delivery: Delivery, typed: String) throws {
+        let undisturbed = choose(after: typed, delivery: delivery, commitInsideCall: nil)
+        let entry = try #require(undisturbed.entry, "\(delivery) \(typed): no candidates")
+        let stem = String(typed.dropLast(entry.hangul.count))
+        #expect(undisturbed.text == stem + entry.hanja, "undisturbed, \(delivery) \(typed)")
+
+        for call in 0..<undisturbed.calls {
+            let run = choose(after: typed, delivery: delivery, commitInsideCall: call)
+            let at = "\(delivery) \(typed): commit inside call \(call) of the choice"
+            #expect([typed, stem + entry.hanja].contains(run.text), "typed '\(run.text)' at \(at)")
+            #expect(run.textAfterSecondCommit == run.text, "a second commit changed the text at \(at)")
+        }
+    }
+
+    private struct Choice {
+        var entry: HanjaEntry?
+        var text = ""
+        var textAfterSecondCommit = ""
+        var calls = 0
+    }
+
+    private func choose(after typed: String, delivery: Delivery, commitInsideCall target: Int?) -> Choice {
+        let config = ConfigurationManager.shared
+        let savedPolicy = config.experimentalDirectInsertion
+        config.experimentalDirectInsertion = delivery.writesRealText
+        defer { config.experimentalDirectInsertion = savedPolicy }
+
+        PriTypeInputController.resetSystemModeTracking()
+        let harness = IMKHarness()
+        defer { harness.finish() }
+        let bundleID = Self.bundleID(for: delivery)
+        let field = harness.makeField(bundleID: bundleID)
+        field.client.usesChromiumKeyHandling = delivery == .hermes
+        if delivery != .directUnproven { DirectInsertionAdapter.noteReadsBack(bundleID) }
+        harness.focus(field)
+
+        var choice = Choice()
+        harness.type(Dubeolsik.keys(for: typed))
+        harness.pressHanjaKey()
+        guard let entry = harness.candidates.entries.first else { return choice }
+        choice.entry = entry
+
+        field.client.onEveryCall = { _ in
+            let index = choice.calls
+            choice.calls += 1
+            if index == target { harness.click() }
+        }
+        harness.candidates.choose(1)
+        field.client.onEveryCall = nil
+
+        harness.click()
+        choice.text = field.client.text
+        harness.click()
+        choice.textAfterSecondCommit = field.client.text
+        return choice
+    }
+
     // MARK: A run
 
     private struct Outcome {

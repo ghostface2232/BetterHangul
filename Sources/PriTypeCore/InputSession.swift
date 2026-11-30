@@ -134,12 +134,15 @@ final class InputSession: @unchecked Sendable {
     /// Establish a composition boundary when a direct-insertion live range no longer
     /// belongs to the current caret/document. The old preedit is already real text, so
     /// flushing only resets the Hangul engine; the current key is then composed fresh.
-    func prepareForInput() {
+    /// - Returns: `false` when the syllable had to be ended.
+    @discardableResult
+    func prepareForInput() -> Bool {
         guard let direct = adapter as? DirectInsertionAdapter,
-              direct.prepareForInput() else { return }
+              direct.prepareForInput() else { return true }
         _ = composer.flushCommitString()
         // The caret has left that text, so the buffer no longer ends at it.
         composer.clearLocalBuffer()
+        return false
     }
 
     // MARK: Duplicate keyDown suppression

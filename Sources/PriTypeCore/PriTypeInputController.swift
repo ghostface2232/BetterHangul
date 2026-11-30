@@ -156,9 +156,9 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         }
         if Self.sharedController !== self {
             servingSince = Self.now()
-            // The key history belongs to the field that typed it, and web fields
+            // What was typed belongs to the field it was typed in, and web fields
             // share one client: a reactivation may be another field.
-            composer.forgetKeyHistory()
+            composer.noteActivation()
             Self.sharedController = self
         }
         if let pending = pendingSystemMode {
@@ -324,6 +324,15 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         } else if byKey {
             Self.commitCarriedComposition()
         }
+    }
+
+    /// End a syllable direct insertion wrote as real text if the caret has left
+    /// it, as every key does before it composes (`handle`). The Hanja key and a
+    /// candidate choice act on that syllable too, and reach the composer
+    /// without passing through `handle()`.
+    /// - Returns: `false` when the syllable had to be ended.
+    func validateLiveText() -> Bool {
+        session?.prepareForInput() ?? true
     }
 
     /// Route a composition-ending event to the single finalize path. Prefers the
