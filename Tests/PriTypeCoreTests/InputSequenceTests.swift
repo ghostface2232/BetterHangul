@@ -16,8 +16,8 @@ import PriTypeIMKHarness
 ///
 /// Seeded, so a failure names the sequence that produced it and repeats.
 ///
-/// Two runs share the steps. The first plays all of them and checks promises
-/// about keys and fields: a consumed key wrote something, a field without focus
+/// Three runs share the steps. The first plays all but the Hanja run's own
+/// and checks promises about keys and fields: a consumed key wrote something, a field without focus
 /// was left alone, a second commit changed nothing. What that run catches,
 /// measured by putting each fixed defect back: the duplicate-key window that
 /// swallowed a fast second press (141 of 4,000 sequences), and the double-space
@@ -33,6 +33,11 @@ import PriTypeIMKHarness
 /// keys still come out in that field and nowhere else. It cannot tell a wrong
 /// edit at a moved caret from a right one, which needs what the document should
 /// hold, so those defects keep targeted tests (`ReviewFixRegressionTests`).
+///
+/// Every run also checks, after each step, the two things the composer does
+/// from memory: the text it remembers typing in the focused field is the text
+/// before that field's caret, and a period only ever replaces the space
+/// before the caret.
 @Suite("Input sequences", .serialized)
 @MainActor
 struct InputSequenceTests {
@@ -42,7 +47,7 @@ struct InputSequenceTests {
         let run = SequenceRun(seed: seed)
         defer { run.finish() }
         for _ in 0..<22 {
-            run.perform(run.choices.pick(Step.allCases))
+            run.perform(run.choices.pick(Step.general))
         }
         run.expectFinalizeIsIdempotent()
     }
@@ -57,6 +62,16 @@ struct InputSequenceTests {
         }
         run.settle()
         run.expectEveryKeystroke()
+    }
+
+    @Test("Hanja candidates are for the word at the caret, and replace only it", arguments: 0..<4000)
+    func sequencesKeepHanjaAtTheCaret(seed: Int) {
+        let run = SequenceRun(seed: seed)
+        defer { run.finish() }
+        for _ in 0..<22 {
+            run.perform(run.choices.pick(Step.aroundHanja))
+        }
+        run.expectFinalizeIsIdempotent()
     }
 }
 
@@ -75,23 +90,45 @@ private enum Step: CaseIterable {
     case hanjaLookup, chooseCandidate
     case hostStartsLagging, hostStopsLagging
     case hostIgnoresRanges
+    case typeWord, dismissCandidates, clickOutsideCandidates
+    case reactivate, switchFieldBehindClient
 
     /// Steps after which every keystroke typed is still in the document, where
     /// it was typed, in the order it was typed. The rest edit what is there:
     /// they delete it, type over it, type into the middle of it, or replace it
-    /// with Hanja — or, in a host that silently drops replacement ranges, put a
-    /// rewrite at the caret, which only `ClientCompatibilityPolicy` can know of.
+    /// with Hanja, or bring another document in front — or, in a host that
+    /// silently drops replacement ranges, put a rewrite at the caret, which
+    /// only `ClientCompatibilityPolicy` can know of.
     var keepsKeystrokes: Bool {
         switch self {
         case .typeBackspace, .typeArrow, .moveCaret, .selectText,
-             .hanjaLookup, .chooseCandidate, .hostIgnoresRanges:
+             .hanjaLookup, .chooseCandidate, .hostIgnoresRanges,
+             .dismissCandidates, .clickOutsideCandidates, .switchFieldBehindClient:
             return false
         default:
             return true
         }
     }
 
-    static let keepingKeystrokes = allCases.filter(\.keepsKeystrokes)
+    /// With the two steps of the Hanja run that edit nothing: a word typed,
+    /// and the app left and come back to.
+    static let keepingKeystrokes = (general + [.typeWord, .reactivate]).filter(\.keepsKeystrokes)
+
+    /// The steps the other two runs draw from. Random letters almost never
+    /// spell a word the dictionary knows, so those runs look up single
+    /// syllables only; the steps below belong to the Hanja run.
+    static let general = allCases.filter {
+        ![.typeWord, .dismissCandidates, .clickOutsideCandidates, .reactivate, .switchFieldBehindClient].contains($0)
+    }
+
+    /// Every step, with words typed, looked up and chosen often enough for a
+    /// lookup to meet each of the others.
+    static let aroundHanja = allCases
+        + Array(repeating: .typeWord, count: 6)
+        + Array(repeating: .hanjaLookup, count: 6)
+        + Array(repeating: .chooseCandidate, count: 5)
+        // Direct insertion is entered by this step alone.
+        + Array(repeating: .flipDeliveryPolicy, count: 2)
 }
 
 /// A keystroke as a document shows it: a letter typed in Korean mode is part of
@@ -178,6 +215,9 @@ private final class SequenceRun {
         PriTypeInputController.resetSystemModeTracking()
         fields = [harness.makeField(bundleID: "com.pritype.sequence.a"),
                   harness.makeField(bundleID: "com.pritype.sequence.b")]
+        // Remembered for the life of the process, so set here: a seed run alone
+        // must meet the same hosts as one run after 3,999 others.
+        fields.forEach { DirectInsertionAdapter.noteReadsBack($0.client.bundleID) }
         ledgers = fields.map { _ in [] }
         harness.focus(fields[0])
     }
@@ -249,15 +289,21 @@ private final class SequenceRun {
             harness.runDeferredDeactivations()
 
         case .click:
+            closeCandidatesByClick()
             harness.click()
+            caretMovedUnseen = false
 
         case .moveCaret:
             // A click inside the text. With nothing marked, IMK says nothing.
+            closeCandidatesByClick()
             focused.client.placeCaret(at: choices.next(max(1, focused.client.text.utf16.count + 1)))
+            caretMovedUnseen = true
 
         case .selectText:
             // A real host's selection lies inside its own document; a host that
             // lies about the caret entirely is the `reportNoCaret` step.
+            closeCandidatesByClick()
+            caretMovedUnseen = true
             let count = focused.client.text.utf16.count
             let location = choices.next(max(1, count + 1))
             let length = choices.next(max(1, count - location + 1))
@@ -265,17 +311,20 @@ private final class SequenceRun {
 
         case .reportNoCaret:
             // Google Docs, terminals, a secure field: no usable answer, ever.
+            // The fake host then types at the end of what it holds.
             focused.client.select(NSRange(location: NSNotFound, length: 0))
+            caretMovedUnseen = true
 
         case .flipDeliveryPolicy:
             config.experimentalDirectInsertion.toggle()
 
         case .hanjaLookup:
             harness.pressHanjaKey()
+            expectCandidatesAreForTheCaret()
 
         case .chooseCandidate:
             if harness.candidates.isVisible, !harness.candidates.entries.isEmpty {
-                harness.candidates.choose(1)
+                chooseCandidate()
             }
 
         case .hostStartsLagging:
@@ -285,7 +334,35 @@ private final class SequenceRun {
             focused.client.freezeReports = false
 
         case .hostIgnoresRanges:
+            // What such a host holds is not what the input method wrote, and
+            // stays so after it honours ranges again.
             focused.client.ignoresReplacementRange.toggle()
+            caretMovedUnseen = true
+
+        case .typeWord:
+            for key in Dubeolsik.keys(for: choices.pick(Self.words)) {
+                deliver(harness.makeEvent(typing: key), noted: mode == .korean ? .jamo(key) : .literal(key))
+            }
+
+        case .dismissCandidates:
+            if harness.candidates.isVisible { expectTextUnchanged { harness.candidates.dismiss() } }
+
+        case .clickOutsideCandidates:
+            if harness.candidates.isVisible { expectTextUnchanged { harness.candidates.clickOutside() } }
+
+        case .reactivate:
+            // The app loses and regains focus with the caret where it was.
+            focused.controller.deactivateServer(focused.client)
+            focus(focusedIndex)
+
+        case .switchFieldBehindClient:
+            // The same controller and client, activated again with other text
+            // in front: back in the app by a click into another field of the
+            // page. (Moving between fields inside a page activates nothing.)
+            focused.controller.deactivateServer(focused.client)
+            focused.client.showOtherField(choices.pick(["", "가나", "abc "]))
+            focus(focusedIndex)
+            fieldChangedUnseen = true
         }
 
         // A field that had focus neither before the step nor after it is not
@@ -297,6 +374,30 @@ private final class SequenceRun {
             #expect(fields[index].client.text == untouchedBefore[index],
                     "an unfocused field's document changed to '\(fields[index].client.text)' at: \(trail)")
         }
+        expectRememberedTextIsBeforeTheCaret()
+    }
+
+    /// The text the composer remembers typing is what a Hanja lookup offers
+    /// and what lets a Space end a sentence. While it vouches for the focused
+    /// field (`HangulComposer.isBuffer(from:client:)`), it is the text that
+    /// ends at that field's caret — after every step, not only when a lookup
+    /// reads it.
+    private func expectRememberedTextIsBeforeTheCaret() {
+        let composer = PriTypeInputController.sharedComposer
+        let client = focused.client
+        let remembered = composer.localTextBuffer
+        // Now, not at the next lookup.
+        forgetUnseenMovesIfNothingIsTyped()
+        // A host dropping edits, or putting them elsewhere, holds what only it
+        // knows, and one that names no caret or whose reports trail its text
+        // cannot say where a candidate went; the two exemptions of a lookup
+        // apply here too.
+        guard !remembered.isEmpty, composer.isBuffer(from: client.bundleID, client: client),
+              !client.ignoresEdits, !client.ignoresReplacementRange, !client.freezeReports,
+              client.selection.location != NSNotFound, !bufferMayBeElsewhere else { return }
+        let before = (client.text as NSString).substring(to: caret) + pendingSyllable
+        #expect(before.hasSuffix(remembered + composer.preeditForDisplay),
+                "remembers '\(remembered)' + '\(composer.preeditForDisplay)' with '\(before)' before the caret at: \(trail)")
     }
 
     /// After an app switch IMK can hand the first key to a controller of the
@@ -315,16 +416,18 @@ private final class SequenceRun {
         retired.client.ignoresEdits = true
 
         let activatesBriefly = choices.chance(2)
-        let bouncesBack = activatesBriefly && choices.chance(2)
+        let passesBack = activatesBriefly && choices.chance(2)
         var leftDeactivated = false
         if activatesBriefly { harness.activateAhead(retired) }
-        if bouncesBack || choices.chance(2) {
+        if passesBack || choices.chance(2) {
             left.controller.deactivateServer(left.client)
             leftDeactivated = true
         }
         typeLetter(via: retired)
-        if bouncesBack {
+        if passesBack {
+            // As KakaoTalk does when it is left (`LifecycleOrderTests`).
             left.controller.activateServer(left.client)
+            left.controller.commitComposition(left.client)
             left.controller.deactivateServer(left.client)
         }
         if activatesBriefly { retired.controller.deactivateServer(retired.client) }
@@ -355,6 +458,147 @@ private final class SequenceRun {
         }
     }
 
+    // MARK: Hanja
+
+    /// Words the dictionary has Hanja for, of one to four syllables, and one
+    /// it has none for.
+    private static let words = ["한국", "대한민국", "학교", "시간", "문제", "사회", "수", "강", "사람"]
+
+    /// Closing the candidates without a choice leaves the text as typed.
+    private func expectTextUnchanged(_ close: () -> Void) {
+        let text = focused.client.text
+        close()
+        #expect(focused.client.text == text,
+                "closing the candidates turned '\(text)' into '\(focused.client.text)' at: \(trail)")
+    }
+
+    /// Where the focused field's caret really is, whatever it reports: after
+    /// its marked text, else at its selection, else (a host that names no
+    /// caret types at the end of what it holds) at the end of the document.
+    private var caret: Int {
+        let client = focused.client
+        if let marked = client.marked { return NSMaxRange(marked) }
+        return client.selection.location == NSNotFound ? client.text.utf16.count : client.selection.location
+    }
+
+    /// Whether the focused host says where its caret is and what stands
+    /// before it, and puts a ranged edit at its range. Only then can the input
+    /// method know what a candidate would replace.
+    private var hostCanBeAsked: Bool {
+        let client = focused.client
+        return !client.freezeReports && !client.ignoresReplacementRange
+    }
+
+    /// The caret was moved with nothing marked — a click in the text, a
+    /// selection dragged — and IMK reports neither. The input method goes on
+    /// believing the word it remembers typing stands before the caret, through
+    /// the keys that follow too (a Backspace shortens that word, a letter joins
+    /// it), until something empties the buffer. A host's reports can trail its
+    /// text (Chromium), so what was typed is believed before what the host
+    /// says; choosing a candidate still checks the host.
+    ///
+    /// Kept per field: the word remembered for one field says nothing of the
+    /// other, whose lookups get no such allowance.
+    private var caretMovedUnseen: Bool {
+        get { caretMovedUnseenIn.contains(focusedIndex) }
+        set { if newValue { caretMovedUnseenIn.insert(focusedIndex) } else { caretMovedUnseenIn.remove(focusedIndex) } }
+    }
+    private var caretMovedUnseenIn: Set<Int> = []
+
+    /// The client came to front another field of its web page, and no key has
+    /// been typed there yet. Its activation says the field may have changed,
+    /// not that it did: the buffer stands for a lookup back in the same field.
+    private var fieldChangedUnseen: Bool {
+        get { fieldChangedUnseenIn.contains(focusedIndex) }
+        set { if newValue { fieldChangedUnseenIn.insert(focusedIndex) } else { fieldChangedUnseenIn.remove(focusedIndex) } }
+    }
+    private var fieldChangedUnseenIn: Set<Int> = []
+
+    /// With nothing remembered and nothing being typed, an unseen move has
+    /// nothing left to mislead.
+    private func forgetUnseenMovesIfNothingIsTyped() {
+        let composer = PriTypeInputController.sharedComposer
+        if composer.localTextBuffer.isEmpty, composer.preeditForDisplay.isEmpty { caretMovedUnseenIn = [] }
+    }
+
+    /// Whether the buffer may hold a word that is not before the caret, for
+    /// one of the two reasons above.
+    private var bufferMayBeElsewhere: Bool {
+        forgetUnseenMovesIfNothingIsTyped()
+        return caretMovedUnseen || fieldChangedUnseen
+    }
+
+    /// A syllable the engine holds that the host shows nowhere: one it dropped
+    /// mid-activation, still to be marked again. Not a syllable written as
+    /// real text, which stands in the document.
+    private var pendingSyllable: String {
+        if focused.client.marked != nil { return "" }
+        if let direct = focused.controller.currentAdapter as? DirectInsertionAdapter,
+           case .directLive = direct.state {
+            return ""
+        }
+        return PriTypeInputController.sharedComposer.preeditForDisplay
+    }
+
+    /// The window's click monitor closes the candidates on a click anywhere else.
+    private func closeCandidatesByClick() {
+        if harness.candidates.isVisible { harness.candidates.clickOutside() }
+    }
+
+    /// Candidates are for the word that ends at the caret of the focused
+    /// field: not for one typed in another field, or before a move the input
+    /// method was told of.
+    private func expectCandidatesAreForTheCaret() {
+        // A host that names no caret leaves nothing to compare with.
+        guard harness.candidates.isVisible, hostCanBeAsked,
+              focused.client.selection.location != NSNotFound else { return }
+        let before = (focused.client.text as NSString).substring(to: caret)
+        var known = [before + pendingSyllable]
+        if bufferMayBeElsewhere {
+            let composer = PriTypeInputController.sharedComposer
+            known.append(composer.localTextBuffer + composer.preeditForDisplay)
+        }
+        for entry in harness.candidates.entries where !known.contains(where: { $0.hasSuffix(entry.hangul) }) {
+            Issue.record("candidates for '\(entry.hangul)' with '\(before)' before the caret at: \(trail)")
+            return
+        }
+    }
+
+    /// Choosing a candidate replaces the word it was shown for, where it
+    /// stands, or changes nothing. A host that names no caret gets the
+    /// candidate typed where it is, with nothing replaced.
+    private func chooseCandidate() {
+        let client = focused.client
+        let number = 1 + choices.next(min(9, harness.candidates.entries.count))
+        let entry = harness.candidates.entries[number - 1]
+        let typed = client.text
+        // The text as it stands once a pending syllable is in its place.
+        let caret = caret
+        let pending = pendingSyllable
+        let text = (typed as NSString).replacingCharacters(in: NSRange(location: caret, length: 0),
+                                                           with: pending) as NSString
+        let end = caret + pending.utf16.count
+        let namesCaret = client.selection.location != NSNotFound
+        harness.candidates.choose(number)
+        // A candidate typed after its word, in a host that names no caret, is
+        // remembered as if it had replaced the word (`HangulComposer`'s
+        // `onSelect`): the buffer is off until it empties.
+        if !namesCaret || client.freezeReports { caretMovedUnseen = true }
+        guard hostCanBeAsked else { return }
+
+        var allowed = [typed, text as String]
+        let length = entry.hangul.utf16.count
+        if end >= length, text.substring(with: NSRange(location: end - length, length: length)) == entry.hangul {
+            allowed.append(text.replacingCharacters(in: NSRange(location: end - length, length: length),
+                                                    with: entry.hanja))
+        }
+        if !namesCaret {
+            allowed.append(text.replacingCharacters(in: NSRange(location: end, length: 0), with: entry.hanja))
+        }
+        #expect(allowed.contains(client.text),
+                "choosing '\(entry.hanja)' for '\(entry.hangul)' turned '\(typed)' (caret \(caret)) into '\(client.text)' at: \(trail)")
+    }
+
     /// A person moves focus to `index`, clicking into it.
     private func focus(_ index: Int) {
         focusedIndex = index
@@ -379,13 +623,20 @@ private final class SequenceRun {
     /// is about to retire. A key the input method passes on is the app's to
     /// handle, in the field that has focus in it.
     private func deliver(_ event: NSEvent, noted stroke: Stroke?, via retired: Field? = nil) {
+        // A key in either field: the buffer starts over.
+        fieldChangedUnseenIn = []
         stroke.map { ledgers[focusedIndex].append($0) }
         spaceField = stroke == .literal(" ") ? focusedIndex : nil
         let target = retired ?? focused
         let candidatesWereOpen = harness.candidates.isVisible
         let callsBefore = target.client.calls.count
+        let typed = focused.client.text
+        let caretBefore = caret
+        // The host's side of a key, as the harness runs it (`IMKHarness.keyDown`):
+        // a host can act on a key the input method handled too.
+        focused.client.keyDownWillReachInputMethod()
         let handled = target.controller.handle(event, client: target.client)
-        if !handled { focused.client.performHostAction(for: event) }
+        focused.client.finishKeyDown(event, handledByInputMethod: handled)
         lastKey = (event, target)
 
         // A key the input method consumed must have produced something. A
@@ -400,6 +651,37 @@ private final class SequenceRun {
             #expect(target.client.calls.count > callsBefore,
                     "a consumed key wrote nothing into the host at: \(trail)")
         }
+        expectAPeriodReplacedTheSpaceBeforeTheCaret(in: typed, caret: caretBefore)
+        // Engine, adapter and host agree on the syllable being typed, in the
+        // field a key was typed into. Not while the host drops the key's edits:
+        // what it kept is settled when it takes edits again.
+        let client = focused.client
+        if retired == nil, !client.ignoresEdits, let disagreement = LiveSyllable.disagreement(
+            in: focused, hostAnswersTruly: !client.freezeReports && !client.ignoresReplacementRange) {
+            Issue.record("\(disagreement) at: \(trail)")
+        }
+    }
+
+    /// A double space ends a sentence by turning the space before the caret
+    /// into ". ": that space, standing after a letter or a digit, and nothing
+    /// else in the document. Not in a host that puts a ranged edit at its
+    /// caret, which only `ClientCompatibilityPolicy` can know of, nor in one
+    /// whose reports trail its text: a Space the app typed asks the host what
+    /// stands before the caret, and a stale answer names a stale place.
+    private func expectAPeriodReplacedTheSpaceBeforeTheCaret(in typed: String, caret: Int) {
+        let client = focused.client
+        let periods = { (text: String) in text.filter { $0 == "." }.count }
+        guard periods(client.text) > periods(typed), !client.ignoresReplacementRange,
+              !client.freezeReports else { return }
+        let text = typed as NSString
+        var expected: String?
+        if caret >= 2, text.substring(with: NSRange(location: caret - 1, length: 1)) == " ",
+           let sentenceEnd = text.substring(with: NSRange(location: caret - 2, length: 1)).first,
+           sentenceEnd.isLetter || sentenceEnd.isNumber {
+            expected = text.replacingCharacters(in: NSRange(location: caret - 1, length: 1), with: ". ")
+        }
+        #expect(client.text == expected,
+                "a period turned '\(typed)' (caret \(caret)) into '\(client.text)' at: \(trail)")
     }
 
     /// Whether `step` types the second of two spaces into the focused field:

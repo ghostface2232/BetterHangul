@@ -120,26 +120,26 @@ final class InputSession: @unchecked Sendable {
             finalize(reason: .deliveryModeChange)
         }
         adapter = TextDeliveryPolicy.makeAdapter(for: client, context: context)
-        if let direct = adapter as? DirectInsertionAdapter {
-            direct.hostMayDropEdits = hostMayDropEdits
-            direct.mayStillBeRetired = mayStillBeRetired
-            // A carried syllable stays marked to its end, whatever the delivery
-            // (`PriTypeInputController.continueCarriedComposition`).
-            if carryingComposition, composer.hasActiveComposition {
-                direct.continueAsMarkedText()
-            }
+        adapter.hostMayDropEdits = hostMayDropEdits
+        adapter.mayStillBeRetired = mayStillBeRetired
+        // A carried syllable stays marked to its end, whatever the delivery
+        // (`PriTypeInputController.continueCarriedComposition`).
+        if carryingComposition, composer.hasActiveComposition {
+            adapter.continueAsMarkedText()
         }
     }
 
     /// Establish a composition boundary when a direct-insertion live range no longer
     /// belongs to the current caret/document. The old preedit is already real text, so
     /// flushing only resets the Hangul engine; the current key is then composed fresh.
-    func prepareForInput() {
-        guard let direct = adapter as? DirectInsertionAdapter,
-              direct.prepareForInput() else { return }
+    /// - Returns: `false` when the syllable had to be ended.
+    @discardableResult
+    func prepareForInput() -> Bool {
+        guard adapter.prepareForInput() else { return true }
         _ = composer.flushCommitString()
         // The caret has left that text, so the buffer no longer ends at it.
         composer.clearLocalBuffer()
+        return false
     }
 
     // MARK: Duplicate keyDown suppression
@@ -232,37 +232,16 @@ final class InputSession: @unchecked Sendable {
             // Nothing to commit, but the session-ending event (e.g. a mouse click)
             // likely moved the caret — stale direct-insertion tracking must never
             // survive it, or the next keystroke could rewrite unrelated text.
-            (adapter as? DirectInsertionAdapter)?.resetPreeditTracking()
+            adapter.resetPreeditTracking()
             return false
         }
 
-        // Direct-live text is already in the document, while marked fallback still
-        // needs the canonical IMK commit. Finalization follows adapter STATE rather
-        // than adapter TYPE so fallback text cannot be stranded or lost.
-        if let direct = adapter as? DirectInsertionAdapter {
-            if direct.requiresMarkedTextFinalize {
-                Self.finalizeMarkedComposition(composer: composer, client: client, reason: reason)
-            } else {
-                // Real text already present; do NOT insert — unless the syllable
-                // is not written yet. A commit the host nests in the insert that
-                // ends the previous syllable comes before the next one is shown,
-                // and the adapter, which records each write before making it,
-                // holds nothing live then.
-                var written = false
-                if case let .directLive(_, text) = direct.state {
-                    written = text == composer.preeditForDisplay
-                }
-                let committed = composer.flushCommitString()
-                if !written {
-                    client.insertText(committed, replacementRange: NSRange(location: NSNotFound, length: NSNotFound))
-                }
-            }
-            direct.resetPreeditTracking()
-            DebugLogger.log("InputSession: finalize[\(reason.rawValue)] direct-insertion state finalized")
-            return true
-        }
-
-        Self.finalizeMarkedComposition(composer: composer, client: client, reason: reason)
+        // How the syllable gets into the document is the adapter's business:
+        // marked text needs the host's own commit, real text is there already.
+        let preedit = composer.preeditForDisplay
+        let committed = composer.flushCommitString()
+        DebugLogger.log("InputSession: finalize[\(reason.rawValue)] \(adapter.deliveryMode) len=\(committed.count)")
+        adapter.commitEndedComposition(committed, shownAs: preedit)
         return true
     }
 
@@ -276,7 +255,7 @@ final class InputSession: @unchecked Sendable {
     /// took it is unknowable — a host whose reports lag looks exactly like one
     /// that dropped the write.
     var mayStillBeRetired = false {
-        didSet { (adapter as? DirectInsertionAdapter)?.mayStillBeRetired = mayStillBeRetired }
+        didSet { adapter.mayStillBeRetired = mayStillBeRetired }
     }
 
     // MARK: Held deactivation (see PriTypeInputController, Re-entrant Lifecycle Calls)
@@ -288,7 +267,7 @@ final class InputSession: @unchecked Sendable {
     /// sent again without knowing whether the host took it.
     var hostMayDropEdits = false {
         didSet {
-            (adapter as? DirectInsertionAdapter)?.hostMayDropEdits = hostMayDropEdits
+            adapter.hostMayDropEdits = hostMayDropEdits
             if !hostMayDropEdits { heldAnchor = nil }
         }
     }
@@ -430,9 +409,7 @@ final class InputSession: @unchecked Sendable {
     /// so it can also be carried to another session. Direct-live text is real
     /// text; the next key's `prepareForInput` verifies it as usual.
     var composesInMarkedText: Bool {
-        guard composer.hasActiveComposition, adapter.deliveryMode != .immediate else { return false }
-        if let direct = adapter as? DirectInsertionAdapter { return direct.requiresMarkedTextFinalize }
-        return true
+        composer.hasActiveComposition && adapter.deliveryMode != .immediate && adapter.showsSyllableAsMarkedText
     }
 
     /// The deactivation held since `anchor` turned out to be churn: IMK activated
@@ -502,7 +479,7 @@ final class InputSession: @unchecked Sendable {
             adapter.setMarkedText("")
         }
         composer.discardCompositionForPassThrough()
-        (adapter as? DirectInsertionAdapter)?.resetPreeditTracking()
+        adapter.resetPreeditTracking()
     }
 
     /// The marked-text finalize, callable against any client. `PriTypeInputController`
@@ -536,6 +513,6 @@ final class InputSession: @unchecked Sendable {
     func discardForSecureInput() {
         adapter.forgetLastPrecomposedSyllable()
         composer.discardCompositionForPassThrough()
-        (adapter as? DirectInsertionAdapter)?.resetPreeditTracking()
+        adapter.resetPreeditTracking()
     }
 }

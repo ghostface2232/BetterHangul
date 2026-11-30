@@ -61,12 +61,14 @@ enum DirectInsertionPlanner {
     /// - Parameters:
     ///   - selectionRange: the client's current selection.
     ///   - liveRange: exact document range originally written by the adapter.
-    ///   - actualSubstring: the document text currently at `liveRange` (nil if unreadable).
+    ///   - actualSubstring: the document text currently at `liveRange` (nil if
+    ///     unreadable). Read only once the caret is found right after that range:
+    ///     with the caret elsewhere the offsets may name another field's text.
     ///   - expectedText: the string we last wrote as the live preedit.
     static func liveRegionIsVerified(
         selectionRange: NSRange,
         liveRange: NSRange,
-        actualSubstring: String?,
+        actualSubstring: @autoclosure () -> String?,
         expectedText: String
     ) -> Bool {
         guard liveRange.location != NSNotFound,
@@ -75,6 +77,6 @@ enum DirectInsertionPlanner {
               liveRange.length == expectedText.utf16.count,
               isUsableCollapsedSelection(selectionRange),
               selectionRange.location == NSMaxRange(liveRange) else { return false }
-        return actualSubstring == expectedText
+        return actualSubstring() == expectedText
     }
 }

@@ -156,9 +156,10 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         }
         if Self.sharedController !== self {
             servingSince = Self.now()
-            // The key history belongs to the field that typed it, and web fields
-            // share one client: a reactivation may be another field.
-            composer.forgetKeyHistory()
+            // What was typed belongs to the field it was typed in, and the web
+            // fields of a window share one controller and client: a
+            // reactivation may find another of them in front.
+            composer.noteActivation()
             Self.sharedController = self
         }
         if let pending = pendingSystemMode {
@@ -312,7 +313,7 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
             // and a host finishing its activation drops edits. A dropped mark is
             // simply sent again (`InputSession.resumeAfterHeldDeactivation`); real
             // text cannot be, not knowing whether the host took it.
-            (session.adapter as? DirectInsertionAdapter)?.continueAsMarkedText()
+            session.adapter.continueAsMarkedText()
             // The mode changed while it was carried (a toggle, or macOS selecting
             // English before this activation): it ends as that boundary ends a
             // syllable, committed — here, where the text can land.
@@ -326,6 +327,15 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         }
     }
 
+    /// End a syllable direct insertion wrote as real text if the caret has left
+    /// it, as every key does before it composes (`handle`). The Hanja key and a
+    /// candidate choice act on that syllable too, and reach the composer
+    /// without passing through `handle()`.
+    /// - Returns: `false` when the syllable had to be ended.
+    func validateLiveText() -> Bool {
+        session?.prepareForInput() ?? true
+    }
+
     /// Route a composition-ending event to the single finalize path. Prefers the
     /// session (it knows the delivery mode — direct insertion must NOT re-insert);
     /// falls back to a detached marked-text finalize when IMK hands us a sender the
@@ -333,7 +343,7 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
     private func finalizeActiveComposition(sender: Any?, reason: CompositionFinalizeReason) {
         guard Self.sharedController === self else { return }
         let senderClient = sender as? IMKTextInput
-        if let session, session.adapter is DirectInsertionAdapter || senderClient.map(session.matches) ?? true {
+        if let session, session.adapter.deliveryMode == .directInsertion || senderClient.map(session.matches) ?? true {
             session.finalize(reason: reason)
             return
         }
@@ -382,6 +392,13 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         composer.dismissHanjaCandidates(reason: "shortcut")
         guard composer.hasActiveComposition else { return }
         session?.finalize(reason: .shortcut)
+    }
+
+    /// The Hanja candidates were closed without a choice, and the composer has
+    /// taken `syllable`, which they kept being typed, out of the engine (`nil`
+    /// if there was none): it stays in the document as typed.
+    func keepSyllableOfClosedCandidates(_ syllable: String?) {
+        session?.adapter.commitShownSyllable(syllable)
     }
 
     public func performPriTypeModeTransition(source: InputModeCoordinator.ToggleSource) {

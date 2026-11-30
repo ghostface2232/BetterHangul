@@ -175,9 +175,10 @@ public final class IMKHarness {
         }
     }
 
-    /// Focus moves to another field behind the same client object while the input
-    /// method is inside `call`: IMK deactivates and re-activates the field's
-    /// controller with the same client, which now fronts a field holding `text`.
+    /// IMK deactivates and re-activates the field's controller, with the same
+    /// client, while the input method is inside `call`, and the client fronts
+    /// another field holding `text` when it comes back. (Recorded on a device,
+    /// moving between two fields of a web page activates nothing by itself.)
     public func switchField(of field: Field, to text: String, during call: FakeTextClient.Reentry) {
         field.client.onNext(call) {
             field.controller.deactivateServer(field.client)

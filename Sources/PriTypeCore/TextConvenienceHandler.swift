@@ -4,8 +4,10 @@ import Cocoa
 ///
 /// Gated on the macOS "Add period with double-space" preference
 /// (`NSAutomaticPeriodSubstitutionEnabled`). macOS applies it in the input
-/// source, so no host does it behind PriType, in either mode. In English mode the
-/// host types the text; the composer reads what precedes the caret from it.
+/// source, so no host does it behind PriType, in either mode. Where the host
+/// typed the text before the caret, or the composer no longer knows it (English
+/// mode; Korean mode after an arrow key, a click or a paste), the composer reads
+/// what precedes the caret from the host.
 ///
 /// ## Usage
 /// ```swift
@@ -98,7 +100,8 @@ public final class TextConvenienceHandler: @unchecked Sendable {
             && ProcessInfo.processInfo.systemUptime - lastSpaceTime < PriTypeConfig.doubleSpaceThreshold
     }
 
-    /// Reset the space state (call when non-space character is typed)
+    /// Forget the last space: the next one is the first of a pair. For any key
+    /// that is not a separate press of the plain Space key.
     public func resetSpaceState() {
         lastWasSpace = false
     }

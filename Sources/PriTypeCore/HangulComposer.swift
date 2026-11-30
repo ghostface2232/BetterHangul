@@ -142,6 +142,41 @@ public class HangulComposer: @unchecked Sendable {
         textConvenience.resetSpaceState()
     }
 
+    /// A controller took the engine over: its field was activated, or a key
+    /// reached it first. The client may be the one that was left, now fronting
+    /// another field (every web field of a Chromium window shares one, and a
+    /// person can come back to the app by a click into another of them), so
+    /// the key history ends here, and the next key starts a new word
+    /// (`startWordAfterActivation`).
+    public func noteActivation() {
+        forgetKeyHistory()
+        bufferPredatesActivation = true
+    }
+
+    /// Whether no key has been handled since the last activation (`noteActivation`).
+    private var bufferPredatesActivation = false
+
+    /// The first key after an activation: what the buffer holds may have been
+    /// typed in another field of the same client, so the word this key starts
+    /// is not joined to it (강 in one web field, and 수 in the next after coming
+    /// back to the app there, are not 강수).
+    /// Until this key the buffer stands, for a lookup back in the same field.
+    private func startWordAfterActivation() {
+        guard bufferPredatesActivation else { return }
+        bufferPredatesActivation = false
+        localTextBuffer = ""
+    }
+
+    /// A Space the app types itself, after text this composer did not write or
+    /// no longer knows to stand before the caret. A quick second one can still
+    /// end a sentence, so what precedes the caret is asked of the host — and
+    /// only then.
+    /// - Returns: Whether the space became a period. If not, the key is the app's.
+    private func spaceEndsSentenceInHostText(delegate: HangulComposerDelegate) -> Bool {
+        var typed = textConvenience.followsQuickSpace ? delegate.textBeforeCursor(length: 2) ?? "" : ""
+        return textConvenience.handleDoubleSpacePeriod(buffer: &typed, delegate: delegate) == .convertedToPeriod
+    }
+
     /// Start judging the Latin layout from what it puts on the letter keys
     /// (`LatinLayoutProbe`), for a layout just selected. Main thread only.
     func assumeLatinLayout(lettersTypingOtherwise keys: Set<UInt16>) {
@@ -211,9 +246,10 @@ public class HangulComposer: @unchecked Sendable {
         // Space - handle double-space period. A Space that types something else
         // (a dead accent's "^", a no-break space) is handled as that character below.
         if keyCode == KeyCode.space, characters.map({ $0.isEmpty || $0 == " " }) ?? true {
+            // With nothing typed here before the caret, the key is the app's:
+            // outside a text it scrolls a page or presses a button.
             guard engine.isComposing || !localTextBuffer.isEmpty else {
-                textConvenience.resetSpaceState()
-                return false
+                return spaceEndsSentenceInHostText(delegate: delegate)
             }
             commitComposition(delegate: delegate)
             // On a copy: the call goes into the host, and anything the host calls
@@ -236,7 +272,7 @@ public class HangulComposer: @unchecked Sendable {
             return true
         }
         
-        // Non-space: reset space state
+        // A Space that typed another character is not one of a pair either.
         textConvenience.resetSpaceState()
         
         // Arrow keys, and Escape: it keeps the syllable as typed, like an arrow,
@@ -321,16 +357,25 @@ public class HangulComposer: @unchecked Sendable {
             return false
         }
         
-        // Global context invalidation:
-        // Any navigation or confirmation key (Arrow, Tab, Return) invalidates our local text context
-        // because the cursor has likely moved, changing the text before it.
         let keyCode = event.keyCode
+        startWordAfterActivation()
+        let isShortcut = !event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+        // Two spaces are a pair only when each is a press of the plain key, with
+        // no other key between them. A Space held down is neither: it types
+        // spaces, or scrolls a page, and the host is not read on every repeat.
+        // Such a key does not follow a space, and no space follows it.
+        let breaksSpacePair = keyCode != KeyCode.space || isShortcut || event.isARepeat
+        if breaksSpacePair { textConvenience.resetSpaceState() }
+        defer {
+            if breaksSpacePair { textConvenience.resetSpaceState() }
+        }
         let followsBackspace = previousKeyWasBackspace
         // Only a plain Backspace counts: ⌘⌫ and ⌥⌫ delete a line or a word, so the
         // key after them is not continuing anything the rewrite guard cares about.
-        let isPlainBackspace = keyCode == KeyCode.backspace
-            && event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+        let isPlainBackspace = keyCode == KeyCode.backspace && !isShortcut
         previousKeyWasBackspace = isPlainBackspace
+        // Any navigation or confirmation key (Arrow, Tab, Return) invalidates our local text context
+        // because the cursor has likely moved, changing the text before it.
         if keyCode == KeyCode.leftArrow || keyCode == KeyCode.rightArrow ||
            keyCode == KeyCode.upArrow || keyCode == KeyCode.downArrow ||
            keyCode == KeyCode.tab || keyCode == KeyCode.return || keyCode == KeyCode.numpadEnter {
@@ -363,19 +408,13 @@ public class HangulComposer: @unchecked Sendable {
                 // the paths below that would say so are past this early return.
                 delegate.forgetLastPrecomposedSyllable()
             }
-            guard keyCode == KeyCode.space, !wasComposing,
-                  event.modifierFlags.intersection([.command, .control, .option]).isEmpty else {
+            guard keyCode == KeyCode.space, !wasComposing, !isShortcut else {
                 textConvenience.resetSpaceState()
                 return false
             }
-            // The host typed this text, so what precedes the caret is asked of it —
-            // and only for a quick second space, the one that can become a period.
-            var typed = textConvenience.followsQuickSpace ? delegate.textBeforeCursor(length: 2) ?? "" : ""
-            return textConvenience.handleDoubleSpacePeriod(buffer: &typed, delegate: delegate) == .convertedToPeriod
+            return spaceEndsSentenceInHostText(delegate: delegate)
         }
         
-        let isShortcut = !event.modifierFlags.intersection([.command, .control, .option]).isEmpty
-
         // If Hanja candidate window is visible, forward keys to it. A ⌘, ⌃ or ⌥
         // chord is the app's, as the event tap decides too (⌥1 types ¡, it does
         // not choose a candidate), and like any shortcut it ends the lookup.
@@ -549,8 +588,8 @@ public class HangulComposer: @unchecked Sendable {
     
     /// Flush any in-progress composition and return its committed string ("" if none).
     ///
-    /// Nothing is sent to a client: the caller (`InputSession.finalize`) delivers
-    /// the text itself, or — in direct insertion — knows it is already there.
+    /// Nothing is sent to a client: the caller (`InputSession.finalize`) hands the
+    /// text to its adapter, which knows whether it is in the document already.
     public func flushCommitString() -> String {
         guard let syllable = engine.flush() else { return "" }
         let committed = String(syllable)
@@ -643,6 +682,8 @@ public class HangulComposer: @unchecked Sendable {
     public func triggerHanjaLookup() {
         // A lookup queued just before the setting was turned off.
         guard ConfigurationManager.shared.hanjaEnabled else { return }
+        // A key like any other between two spaces, though it bypasses `handle`.
+        textConvenience.resetSpaceState()
         // Toggle behavior: if already showing, dismiss
         if candidatePresenter.isVisible {
             candidatePresenter.dismiss()
@@ -653,10 +694,14 @@ public class HangulComposer: @unchecked Sendable {
         
         // With no active client there is nothing to look up in and nowhere to put a
         // choice. The last key's adapter would read the field that was left behind.
-        guard let delegate = PriTypeInputController.sharedController?.currentAdapter else {
+        guard let controller = PriTypeInputController.sharedController,
+              let delegate = controller.currentAdapter else {
             DebugLogger.log("Hanja: No active client")
             return
         }
+        // The lookup is for the word at the caret. A syllable written as real
+        // text that the caret has left is not that word.
+        _ = controller.validateLiveText()
         _ = handleHanjaLookup(delegate: delegate)
     }
     
@@ -772,6 +817,13 @@ public class HangulComposer: @unchecked Sendable {
                         self.hanjaMode = false
                         return
                     }
+                    // As at the lookup. A syllable the caret has left since the
+                    // candidates came up is not theirs to replace any more.
+                    if PriTypeInputController.sharedController?.validateLiveText() == false {
+                        DebugLogger.log("Hanja: the caret left the syllable since show — aborting selection")
+                        self.hanjaMode = false
+                        return
+                    }
 
                     if let marked = self.engine.composing.map(String.init),
                        let adapter = PriTypeInputController.sharedController?.currentAdapter {
@@ -837,17 +889,14 @@ public class HangulComposer: @unchecked Sendable {
                 // Closed without a choice: the syllable is kept as typed, as it
                 // always was, unless the field it was typed in has lost focus —
                 // leaving a field settles its composition on its own.
-                if let client = PriTypeInputController.sharedController?.currentClient,
-                   ObjectIdentifier(client as AnyObject) == snapshotClientID,
-                   let adapter = PriTypeInputController.sharedController?.currentAdapter {
-                    if let direct = adapter as? DirectInsertionAdapter, !direct.requiresMarkedTextFinalize {
-                        // Already real text: settle the engine without writing it
-                        // again, but keep it in the buffer as a commit would.
-                        if let syllable = self.engine.flush() { self.appendToBuffer(String(syllable)) }
-                        direct.resetPreeditTracking()
-                    } else {
-                        self.commitComposition(delegate: adapter)
-                    }
+                if let controller = PriTypeInputController.sharedController, let client = controller.currentClient,
+                   ObjectIdentifier(client as AnyObject) == snapshotClientID {
+                    // In the buffer as a commit would leave it. Whether it has
+                    // still to be written is the adapter's to know: a syllable
+                    // written as real text is in the document already.
+                    let syllable = self.engine.flush().map(String.init)
+                    syllable.map(self.appendToBuffer)
+                    controller.keepSyllableOfClosedCandidates(syllable)
                 }
                 DebugLogger.log("Hanja: Dismissed")
             },

@@ -62,13 +62,20 @@ public final class FakeTextClient: NSObject, IMKTextInput, GlobalSecureInputRepo
     // MARK: Re-entrant calls
 
     /// The synchronous calls the input method makes into the host during which IMK
-    /// can deliver another controller call — its own `activateServer` or
-    /// `deactivateServer` — before the first one returns.
+    /// can deliver another controller call — `activateServer`, `deactivateServer`
+    /// or `commitComposition:` — before the first one returns.
     public enum Reentry: Sendable {
         case insertText, setMarkedText, validAttributes
+        case selectedRange, attributedSubstring, markedRange
     }
 
     private var reentries: [(Reentry, () -> Void)] = []
+
+    /// Called nested inside every call a `Reentry` names, at the point `onNext`
+    /// would run: after the host has taken an edit, and after a query's answer
+    /// is fixed. The host handles its calls in the order they were sent, so what
+    /// a nested call writes comes after the edit and does not show in the answer.
+    public var onEveryCall: ((Reentry) -> Void)?
 
     /// Run `body` nested inside the next `call` the input method makes, after the
     /// host has taken it. Once only; queue several for several calls.
@@ -82,6 +89,7 @@ public final class FakeTextClient: NSObject, IMKTextInput, GlobalSecureInputRepo
     }
 
     private func reenter(_ call: Reentry) {
+        onEveryCall?(call)
         guard let index = reentries.firstIndex(where: { $0.0 == call }) else { return }
         let body = reentries.remove(at: index).1
         body()
@@ -249,19 +257,27 @@ public final class FakeTextClient: NSObject, IMKTextInput, GlobalSecureInputRepo
 
     public func selectedRange() -> NSRange {
         selectionQueries += 1
-        return reported.selection
+        let answer = reported.selection
+        reenter(.selectedRange)
+        return answer
     }
 
     public func markedRange() -> NSRange {
         markedRangeQueries += 1
-        return marked ?? NSRange(location: NSNotFound, length: 0)
+        let answer = marked ?? NSRange(location: NSNotFound, length: 0)
+        reenter(.markedRange)
+        return answer
     }
 
     public func attributedSubstring(from range: NSRange) -> NSAttributedString! {
         substringQueries += 1
-        guard !hidesText else { return nil }
-        let text = reported.text
-        guard range.location != NSNotFound, NSMaxRange(range) <= text.length else { return nil }
+        let answer = substring(reported.text, in: range)
+        reenter(.attributedSubstring)
+        return answer
+    }
+
+    private func substring(_ text: NSString, in range: NSRange) -> NSAttributedString? {
+        guard !hidesText, range.location != NSNotFound, NSMaxRange(range) <= text.length else { return nil }
         return NSAttributedString(string: text.substring(with: range))
     }
 
