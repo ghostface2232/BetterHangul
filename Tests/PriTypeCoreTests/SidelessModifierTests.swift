@@ -3,10 +3,11 @@ import Foundation
 import Testing
 @testable import PriTypeCore
 
-/// Keys a remote-desktop host posts, as Parsec's macOS host does: it creates the
-/// event with `CGEventCreateKeyboardEvent` and then overwrites its flags with the
-/// shared masks alone, so no event says which side of a modifier pair is down.
-@Suite("Side-less modifier flags from remote-desktop hosts")
+/// Keys posted by a process that creates the event with
+/// `CGEventCreateKeyboardEvent` and then overwrites its flags with the shared
+/// masks alone, so no event says which side of a modifier pair is down. Parsec's
+/// macOS host goes further and posts key code 0 (`RemoteModifierTests`).
+@Suite("Side-less modifier flags from posting processes")
 struct SidelessModifierTests {
     private final class Actions: @unchecked Sendable {
         private let lock = NSLock()
@@ -26,7 +27,7 @@ struct SidelessModifierTests {
         return (tap, actions)
     }
 
-    /// A posted event as Parsec builds it: created for the key, flags overwritten.
+    /// A posted event: created for the key, flags overwritten.
     private func posted(_ keyCode: CGKeyCode, flags: UInt64, keyDown: Bool = true,
                         repeat isRepeat: Bool = false) throws -> CGEvent {
         let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: keyDown))

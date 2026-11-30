@@ -1486,7 +1486,7 @@ struct KeyRecorderRow: View {
             if let recorded = recordingState.consume(keyCode: Int64(event.keyCode),
                 flags: UInt64(event.modifierFlags.rawValue), isModifierChange: event.type == .flagsChanged,
                 // NSEvent.isARepeat is for key events only; a modifier's repeat
-                // (Parsec marks them) is on the underlying CGEvent.
+                // (a posting process may mark them) is on the underlying CGEvent.
                 isRepeat: event.type == .flagsChanged
                     && event.cgEvent?.getIntegerValueField(.keyboardEventAutorepeat) ?? 0 != 0) {
                 receiveBinding(keyCode: recorded.keyCode, modifiers: recorded.modifiers)

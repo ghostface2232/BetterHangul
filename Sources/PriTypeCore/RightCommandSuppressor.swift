@@ -80,6 +80,8 @@ public final class RightCommandSuppressor: Sendable {
         /// host's): their flags cannot say which side of a pair is held, so
         /// stripping a swallowed one would otherwise take its partner's bit too.
         var sidelessHeld: Set<Int64> = []
+        /// Lone taps of the modifiers a remote host posts with key code 0.
+        var remoteTap = RemoteModifierTap()
         /// When ⌘ went down, while the next key decides whether it is the
         /// Hanja chord or a shortcut (see `onCommandDown`).
         var commandDownAwaitingKey: TimeInterval?
@@ -302,6 +304,7 @@ public final class RightCommandSuppressor: Sendable {
         state.hanjaModifierIsDown = false
         state.controlIsDown = false
         state.sidelessHeld.removeAll()
+        state.remoteTap.reset()
         state.commandDownAwaitingKey = nil
         DebugLogger.log("RightCommandSuppressor: Stopped")
     }
@@ -354,6 +357,7 @@ public final class RightCommandSuppressor: Sendable {
                                     flags: flags, hanjaEnabled: true)
                 // A press that began while the tap was off was never seen whole.
                 state.toggleTap.interrupt()
+                state.remoteTap.reset()
                 if let tap = state.eventTap {
                     CGEvent.tapEnable(tap: tap, enable: true)
                 }
@@ -366,11 +370,13 @@ public final class RightCommandSuppressor: Sendable {
         // A click while the toggle modifier is down makes it a ⌘-click, not a tap.
         if type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown {
             state.toggleTap.interrupt()
+            state.remoteTap.interrupt()
             return Unmanaged.passUnretained(event)
         }
 
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
         Self.trackSidelessModifiers(state, type: type, keyCode: keyCode, event: event)
+        let remoteTapped = Self.trackRemoteModifier(state, type: type, keyCode: keyCode, event: event)
         let config = ConfigurationManager.shared
         let toggleBinding = toggle ?? config.toggleKeyBinding
         let hanjaBinding = hanja ?? config.hanjaKeyBinding
@@ -424,6 +430,18 @@ public final class RightCommandSuppressor: Sendable {
             
             // Track Control key state (for Control+Space combo)
             state.controlIsDown = flags.contains(.maskControl)
+
+            // A remote host's modifier, tapped alone: it stands for either key of
+            // its pair, whichever the binding names (`RemoteModifierTap`).
+            if let bit = remoteTapped {
+                if priTypeToggleEnabled && Self.isLoneModifier(toggleBinding, sharing: bit) {
+                    DebugLogger.log("RightCommandSuppressor: Remote modifier tapped alone (\(toggleBinding.displayName)) - TOGGLE")
+                    triggerToggle(state, event)
+                } else if priTypeHanjaEnabled && Self.isLoneModifier(hanjaBinding, sharing: bit) {
+                    DebugLogger.log("RightCommandSuppressor: Remote modifier tapped alone (\(hanjaBinding.displayName)) - HANJA")
+                    triggerHanjaLookup(state, event)
+                }
+            }
 
             let isHanjaModifier = priTypeHanjaEnabled && hanjaBinding.isModifierKey && hanjaBinding.isModifierOnly
                 && keyCode == hanjaBinding.keyCode && keyCode != toggleBinding.keyCode
@@ -730,6 +748,25 @@ public final class RightCommandSuppressor: Sendable {
         } else {
             state.sidelessHeld.remove(keyCode)
         }
+    }
+
+    /// Follow the modifiers a remote host posts (`RemoteModifierTap`). Before the
+    /// exclusion check, so what is held stays right through an excluded app.
+    /// Returns the shared bit of a remote modifier tapped alone, on its release.
+    private static func trackRemoteModifier(_ state: State, type: CGEventType, keyCode: Int64,
+                                            event: CGEvent) -> UInt64? {
+        guard type == .flagsChanged || type == .keyDown else { return nil }
+        let flags = event.flags.rawValue
+        guard type == .flagsChanged, RemoteModifierTap.isRemote(keyCode: keyCode, flags: flags) else {
+            state.remoteTap.interrupt()
+            return nil
+        }
+        return state.remoteTap.observe(flags: flags, at: eventTime(of: event))
+    }
+
+    /// Whether `binding` is a lone modifier whose pair shares `bit`.
+    private static func isLoneModifier(_ binding: KeyBinding, sharing bit: UInt64) -> Bool {
+        binding.isModifierKey && binding.isModifierOnly && ModifierKeyState.sharedMask(for: binding.keyCode) == bit
     }
 
     /// Whether a combo binding's modifiers are exactly the ones held. A superset
