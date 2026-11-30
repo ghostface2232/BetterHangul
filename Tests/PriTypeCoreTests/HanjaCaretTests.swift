@@ -123,6 +123,52 @@ struct HanjaCaretTests {
         #expect(field.client.text == "abc", "the check made for the key does not vouch for the choice")
     }
 
+    // MARK: Candidates closed without a choice
+
+    /// Closing the candidates commits the syllable they kept, as a key would:
+    /// it ends nothing else. What the adapter has learned of its host stays.
+    @Test("In Hermes, a letter that closes the candidates leaves the next words real text")
+    func letterClosingCandidatesInHermes() {
+        let config = ConfigurationManager.shared
+        let saved = config.experimentalDirectInsertion
+        config.experimentalDirectInsertion = false   // Hermes is on real text by policy
+        PriTypeInputController.resetSystemModeTracking()
+        let harness = IMKHarness()
+        defer { harness.finish(); config.experimentalDirectInsertion = saved }
+        let field = harness.makeField(bundleID: "com.nousresearch.hermes")
+        field.client.usesChromiumKeyHandling = true
+        harness.focus(field)
+
+        harness.type(Dubeolsik.keys(for: "한"))
+        harness.press(.backspace)   // 하, marked: the page gets this key too
+        #expect(field.client.markedText == "하")
+        harness.pressHanjaKey()
+        #expect(harness.candidates.isVisible)
+        harness.type("sk")          // ㄴ closes the candidates and commits 하
+        #expect(field.client.text == "하나")
+        harness.type(" ")
+        harness.type(Dubeolsik.keys(for: "가"))
+        #expect(field.client.markedText == nil, "a report that trailed one key is not a host whose reports lag")
+        #expect(field.client.text == "하나 가")
+    }
+
+    @Test("Closing the candidates does not forget that the host's reports lag")
+    func closingCandidatesInALaggingHost() {
+        let (harness, field, restore) = start(directInsertion: true)
+        defer { restore() }
+        field.client.freezeReports = true
+        harness.type(" ")
+        harness.type(Dubeolsik.keys(for: "가"))
+        harness.type(" ")
+        harness.type(Dubeolsik.keys(for: "한"))
+        #expect(field.client.markedText == "한", "composed as marked text: the host's reports trail its text")
+        harness.pressHanjaKey()
+        harness.press(.escape)
+        field.client.clearLog()
+        harness.type(Dubeolsik.keys(for: "가"))
+        #expect(field.client.markedText == "가", "still marked, in one syllable: \(field.client.calls)")
+    }
+
     // MARK: Another field behind the same client
 
     @Test("A word is not joined across two fields of one client")

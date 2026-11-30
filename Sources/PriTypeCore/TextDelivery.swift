@@ -128,6 +128,55 @@ class BaseClientAdapter: NSObject, HangulComposerDelegate {
     /// experimental flag flipped mid-session) and the adapter must be rebuilt.
     var deliveryMode: InputDeliveryMode { .markedText }
 
+    // MARK: What the session tells every adapter
+    //
+    // Only an adapter that writes the syllable as real text has anything to do
+    // with these: marked text is the host's to track. They are here so that
+    // nothing outside this file asks which adapter it is talking to.
+
+    /// Set while IMK is deactivating the field inside a call a keystroke made into
+    /// the host (`InputSession.hostMayDropEdits`).
+    var hostMayDropEdits = false
+
+    /// Set while IMK may still retire the controller this adapter's session
+    /// belongs to (`InputSession.mayStillBeRetired`).
+    var mayStillBeRetired = false
+
+    /// Whether the syllable being typed is shown as marked text, which only a
+    /// commit puts into the document.
+    var showsSyllableAsMarkedText: Bool { true }
+
+    /// Check, before a key composes, that the syllable being typed is still
+    /// where it was written.
+    /// - Returns: `true` when it is not: it has ended, and the key starts anew.
+    func prepareForInput() -> Bool { false }
+
+    /// From here to its end the syllable being typed is shown and committed as
+    /// marked text.
+    func continueAsMarkedText() {}
+
+    /// The composition ended with nothing to commit, or was dropped: forget
+    /// where its syllable stood.
+    func resetPreeditTracking() {}
+
+    /// Commit `committed`, the syllable a composition ended with from outside
+    /// a key (a click, a focus change, a toggle, ⌘), last shown as `preedit`.
+    ///
+    /// One insert with no range: the host turns its own marked text into the
+    /// committed text. Not through `insertText(_:)`, which records the caret
+    /// as following our output: whatever ended the composition may have moved
+    /// it.
+    func commitEndedComposition(_ committed: String, shownAs preedit: String) {
+        client.insertText(committed, replacementRange: NSRange(location: NSNotFound, length: NSNotFound))
+    }
+
+    /// Commit `syllable` as it is shown, for the Hanja candidates closed
+    /// without a choice (`nil`: they kept no syllable). A commit like a key's:
+    /// the caret has not moved, and what was learned of the host stands.
+    func commitShownSyllable(_ syllable: String?) {
+        if let syllable { insertText(syllable) }
+    }
+
     /// The last decomposed-syllable rewrite: where it happened and what it wrote.
     /// The NEXT Backspace finding that same syllable still ending at that same
     /// caret means the host applied neither the rewrite nor the delete that
@@ -461,7 +510,7 @@ final class DirectInsertionAdapter: BaseClientAdapter {
     /// ends out-of-band (focus loss, mouse-click commit, secure passthrough). Also
     /// re-arms direct insertion: a clean finalize lets a host that momentarily
     /// returned a bad selectionRange try direct insertion again.
-    func resetPreeditTracking() {
+    override func resetPreeditTracking() {
         state = .idle
         preparedLiveRange = nil
         keyCommittedMarkedText = false
@@ -473,8 +522,28 @@ final class DirectInsertionAdapter: BaseClientAdapter {
     /// its caret ends it between that question and the write it was asked for.
     private var endings = 0
 
-    var requiresMarkedTextFinalize: Bool {
+    override var showsSyllableAsMarkedText: Bool {
         state == .markedFallback
+    }
+
+    /// Marked fallback needs the host's own commit. A syllable written as real
+    /// text is in the document already and is not inserted again — unless it
+    /// is not written yet: a commit the host nests in the insert that ends the
+    /// previous syllable comes before the next one is shown, and this adapter,
+    /// which records each write before making it, holds nothing live then.
+    override func commitEndedComposition(_ committed: String, shownAs preedit: String) {
+        if showsSyllableAsMarkedText {
+            super.commitEndedComposition(committed, shownAs: preedit)
+        } else {
+            var written = false
+            if case let .directLive(_, text) = state {
+                written = text == preedit
+            }
+            if !written {
+                super.commitEndedComposition(committed, shownAs: preedit)
+            }
+        }
+        resetPreeditTracking()
     }
 
     /// Whether the live preedit was written and the host shows it: its range
@@ -492,7 +561,16 @@ final class DirectInsertionAdapter: BaseClientAdapter {
     /// For a syllable none of which is in the document: from here it is shown
     /// and committed as marked text, as in a host with no usable caret, so that
     /// whatever ends it writes it rather than taking it to be there already.
-    func continueAsMarkedText() {
+    /// Real text is in the document already: nothing is written again.
+    override func commitShownSyllable(_ syllable: String?) {
+        if showsSyllableAsMarkedText {
+            super.commitShownSyllable(syllable)
+        } else {
+            resetPreeditTracking()
+        }
+    }
+
+    override func continueAsMarkedText() {
         state = .markedFallback
         preparedLiveRange = nil
     }
@@ -504,7 +582,7 @@ final class DirectInsertionAdapter: BaseClientAdapter {
     /// Returns `true` when the caller must flush/reset the composer before handling
     /// the current key. The old real text is already committed in the document; the
     /// flush is engine-only and lets the current key begin a fresh composition.
-    func prepareForInput() -> Bool {
+    override func prepareForInput() -> Bool {
         keyCommittedMarkedText = false
         guard case let .directLive(range, text) = state else {
             preparedLiveRange = nil
@@ -618,15 +696,9 @@ final class DirectInsertionAdapter: BaseClientAdapter {
     /// the host for one whose reports lag. Cleared by the next key.
     private var keyCommittedMarkedText = false
 
-    /// Set while IMK is deactivating the field inside a call a keystroke made into
-    /// the host (`InputSession.hostMayDropEdits`). A write that does not show in
-    /// the host's answer then was dropped, not overtaken by a lagging report.
-    var hostMayDropEdits = false
-
-    /// Set while IMK may still retire the controller this adapter's session
-    /// belongs to (`InputSession.mayStillBeRetired`): a syllable begun then is
-    /// composed as marked text.
-    var mayStillBeRetired = false
+    // `hostMayDropEdits`: a write that does not show in the host's answer was
+    // then dropped, not overtaken by a lagging report. `mayStillBeRetired`: a
+    // syllable begun then is composed as marked text.
 
     /// Write `text` with nothing of ours live: at the caret the host has, not at
     /// one computed from its report. A report can trail the document (Chromium),

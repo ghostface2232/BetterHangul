@@ -313,7 +313,7 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
             // and a host finishing its activation drops edits. A dropped mark is
             // simply sent again (`InputSession.resumeAfterHeldDeactivation`); real
             // text cannot be, not knowing whether the host took it.
-            (session.adapter as? DirectInsertionAdapter)?.continueAsMarkedText()
+            session.adapter.continueAsMarkedText()
             // The mode changed while it was carried (a toggle, or macOS selecting
             // English before this activation): it ends as that boundary ends a
             // syllable, committed — here, where the text can land.
@@ -343,7 +343,7 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
     private func finalizeActiveComposition(sender: Any?, reason: CompositionFinalizeReason) {
         guard Self.sharedController === self else { return }
         let senderClient = sender as? IMKTextInput
-        if let session, session.adapter is DirectInsertionAdapter || senderClient.map(session.matches) ?? true {
+        if let session, session.adapter.deliveryMode == .directInsertion || senderClient.map(session.matches) ?? true {
             session.finalize(reason: reason)
             return
         }
@@ -392,6 +392,13 @@ public class PriTypeInputController: IMKInputController, @unchecked Sendable {
         composer.dismissHanjaCandidates(reason: "shortcut")
         guard composer.hasActiveComposition else { return }
         session?.finalize(reason: .shortcut)
+    }
+
+    /// The Hanja candidates were closed without a choice, and the composer has
+    /// taken `syllable`, which they kept being typed, out of the engine (`nil`
+    /// if there was none): it stays in the document as typed.
+    func keepSyllableOfClosedCandidates(_ syllable: String?) {
+        session?.adapter.commitShownSyllable(syllable)
     }
 
     public func performPriTypeModeTransition(source: InputModeCoordinator.ToggleSource) {

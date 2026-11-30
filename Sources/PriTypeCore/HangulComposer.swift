@@ -588,8 +588,8 @@ public class HangulComposer: @unchecked Sendable {
     
     /// Flush any in-progress composition and return its committed string ("" if none).
     ///
-    /// Nothing is sent to a client: the caller (`InputSession.finalize`) delivers
-    /// the text itself, or — in direct insertion — knows it is already there.
+    /// Nothing is sent to a client: the caller (`InputSession.finalize`) hands the
+    /// text to its adapter, which knows whether it is in the document already.
     public func flushCommitString() -> String {
         guard let syllable = engine.flush() else { return "" }
         let committed = String(syllable)
@@ -889,17 +889,14 @@ public class HangulComposer: @unchecked Sendable {
                 // Closed without a choice: the syllable is kept as typed, as it
                 // always was, unless the field it was typed in has lost focus —
                 // leaving a field settles its composition on its own.
-                if let client = PriTypeInputController.sharedController?.currentClient,
-                   ObjectIdentifier(client as AnyObject) == snapshotClientID,
-                   let adapter = PriTypeInputController.sharedController?.currentAdapter {
-                    if let direct = adapter as? DirectInsertionAdapter, !direct.requiresMarkedTextFinalize {
-                        // Already real text: settle the engine without writing it
-                        // again, but keep it in the buffer as a commit would.
-                        if let syllable = self.engine.flush() { self.appendToBuffer(String(syllable)) }
-                        direct.resetPreeditTracking()
-                    } else {
-                        self.commitComposition(delegate: adapter)
-                    }
+                if let controller = PriTypeInputController.sharedController, let client = controller.currentClient,
+                   ObjectIdentifier(client as AnyObject) == snapshotClientID {
+                    // In the buffer as a commit would leave it. Whether it has
+                    // still to be written is the adapter's to know: a syllable
+                    // written as real text is in the document already.
+                    let syllable = self.engine.flush().map(String.init)
+                    syllable.map(self.appendToBuffer)
+                    controller.keepSyllableOfClosedCandidates(syllable)
                 }
                 DebugLogger.log("Hanja: Dismissed")
             },
