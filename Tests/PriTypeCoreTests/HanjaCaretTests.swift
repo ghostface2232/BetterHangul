@@ -120,6 +120,24 @@ struct HanjaCaretTests {
                 "강 was typed in the other field: \(harness.candidates.entries.map(\.hangul))")
     }
 
+    @Test("A key that arrives with another client, through the same controller, starts a new word")
+    func keyFromAnotherClientThroughOneController() {
+        let (harness, field, restore) = start()
+        defer { restore() }
+        harness.type(Dubeolsik.keys(for: "한"))
+        // No activation says the field changed: the key itself names another
+        // client (`PriTypeInputController.ensureSession`).
+        let other = FakeTextClient(bundleID: field.client.bundleID)
+        for key in Dubeolsik.keys(for: "국") {
+            _ = field.controller.handle(harness.makeEvent(typing: key), client: other)
+        }
+        #expect(field.client.text == "한")
+        harness.pressHanjaKey()
+        #expect(harness.candidates.isVisible)
+        #expect(harness.candidates.entries.allSatisfy { $0.hangul == "국" },
+                "한 was typed into the other client: \(harness.candidates.entries.map(\.hangul))")
+    }
+
     @Test("A field left and come back to still offers its word, with no key typed since")
     func lookupBackInTheSameField() throws {
         let (harness, field, restore) = start()
@@ -132,6 +150,23 @@ struct HanjaCaretTests {
         #expect(offered.hangul == "한국")
         harness.candidates.choose(1)
         #expect(field.client.text == offered.hanja)
+    }
+
+    @Test("A controller IMK made anew for the same field still offers its word")
+    func lookupThroughANewControllerOfTheSameClient() throws {
+        let (harness, field, restore) = start()
+        defer { restore() }
+        field.client.hidesText = true
+        harness.type(Dubeolsik.keys(for: "한국"))
+        // IMK retires controllers often (Electron), and hands the field's
+        // client to a new one. What was typed is remembered by client, not by
+        // controller or session, so it outlives both.
+        let renewed = PriTypeInputController(server: nil, delegate: nil, client: nil)!
+        field.controller.deactivateServer(field.client)
+        renewed.activateServer(field.client)
+        defer { renewed.deactivateServer(field.client) }
+        harness.pressHanjaKey()
+        #expect(harness.candidates.entries.first?.hangul == "한국")
     }
 
     @Test("A double space right after coming back to a field still ends the sentence")

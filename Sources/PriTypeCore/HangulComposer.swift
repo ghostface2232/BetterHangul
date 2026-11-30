@@ -159,15 +159,20 @@ public class HangulComposer: @unchecked Sendable {
     /// typed in another field of the same client, so the word this key starts
     /// is not joined to it (강 in one web field and 수 in the next are not 강수).
     /// Until this key the buffer stands, for a lookup back in the same field.
-    /// A Space keeps it: it ends the word by itself, and it may be the first of
-    /// a double space ending a sentence typed before the field was left — an
-    /// edit checked against the host's own text before it is made.
-    private func startWordAfterActivation(keyCode: UInt16) {
+    private func startWordAfterActivation() {
         guard bufferPredatesActivation else { return }
         bufferPredatesActivation = false
-        if keyCode != KeyCode.space {
-            localTextBuffer = ""
-        }
+        localTextBuffer = ""
+    }
+
+    /// A Space the app types itself, after text this composer did not write or
+    /// no longer knows to stand before the caret. A quick second one can still
+    /// end a sentence, so what precedes the caret is asked of the host — and
+    /// only then.
+    /// - Returns: Whether the space became a period. If not, the key is the app's.
+    private func spaceEndsSentenceInHostText(delegate: HangulComposerDelegate) -> Bool {
+        var typed = textConvenience.followsQuickSpace ? delegate.textBeforeCursor(length: 2) ?? "" : ""
+        return textConvenience.handleDoubleSpacePeriod(buffer: &typed, delegate: delegate) == .convertedToPeriod
     }
 
     /// Start judging the Latin layout from what it puts on the letter keys
@@ -239,9 +244,10 @@ public class HangulComposer: @unchecked Sendable {
         // Space - handle double-space period. A Space that types something else
         // (a dead accent's "^", a no-break space) is handled as that character below.
         if keyCode == KeyCode.space, characters.map({ $0.isEmpty || $0 == " " }) ?? true {
+            // With nothing typed here before the caret, the key is the app's:
+            // outside a text it scrolls a page or presses a button.
             guard engine.isComposing || !localTextBuffer.isEmpty else {
-                textConvenience.resetSpaceState()
-                return false
+                return spaceEndsSentenceInHostText(delegate: delegate)
             }
             commitComposition(delegate: delegate)
             // On a copy: the call goes into the host, and anything the host calls
@@ -264,7 +270,7 @@ public class HangulComposer: @unchecked Sendable {
             return true
         }
         
-        // Non-space: reset space state
+        // A Space that typed another character is not one of a pair either.
         textConvenience.resetSpaceState()
         
         // Arrow keys, and Escape: it keeps the syllable as typed, like an arrow,
@@ -353,12 +359,18 @@ public class HangulComposer: @unchecked Sendable {
         // Any navigation or confirmation key (Arrow, Tab, Return) invalidates our local text context
         // because the cursor has likely moved, changing the text before it.
         let keyCode = event.keyCode
-        startWordAfterActivation(keyCode: keyCode)
+        startWordAfterActivation()
+        let isShortcut = !event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+        // Two spaces are a pair only when each is a press of the plain key, with
+        // no other key between them. A Space held down is neither: it types
+        // spaces, or scrolls a page, and the host is not read on every repeat.
+        if keyCode != KeyCode.space || isShortcut || event.isARepeat {
+            textConvenience.resetSpaceState()
+        }
         let followsBackspace = previousKeyWasBackspace
         // Only a plain Backspace counts: ⌘⌫ and ⌥⌫ delete a line or a word, so the
         // key after them is not continuing anything the rewrite guard cares about.
-        let isPlainBackspace = keyCode == KeyCode.backspace
-            && event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+        let isPlainBackspace = keyCode == KeyCode.backspace && !isShortcut
         previousKeyWasBackspace = isPlainBackspace
         if keyCode == KeyCode.leftArrow || keyCode == KeyCode.rightArrow ||
            keyCode == KeyCode.upArrow || keyCode == KeyCode.downArrow ||
@@ -392,19 +404,13 @@ public class HangulComposer: @unchecked Sendable {
                 // the paths below that would say so are past this early return.
                 delegate.forgetLastPrecomposedSyllable()
             }
-            guard keyCode == KeyCode.space, !wasComposing,
-                  event.modifierFlags.intersection([.command, .control, .option]).isEmpty else {
+            guard keyCode == KeyCode.space, !wasComposing, !isShortcut else {
                 textConvenience.resetSpaceState()
                 return false
             }
-            // The host typed this text, so what precedes the caret is asked of it —
-            // and only for a quick second space, the one that can become a period.
-            var typed = textConvenience.followsQuickSpace ? delegate.textBeforeCursor(length: 2) ?? "" : ""
-            return textConvenience.handleDoubleSpacePeriod(buffer: &typed, delegate: delegate) == .convertedToPeriod
+            return spaceEndsSentenceInHostText(delegate: delegate)
         }
         
-        let isShortcut = !event.modifierFlags.intersection([.command, .control, .option]).isEmpty
-
         // If Hanja candidate window is visible, forward keys to it. A ⌘, ⌃ or ⌥
         // chord is the app's, as the event tap decides too (⌥1 types ¡, it does
         // not choose a candidate), and like any shortcut it ends the lookup.

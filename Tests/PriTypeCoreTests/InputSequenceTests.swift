@@ -33,6 +33,11 @@ import PriTypeIMKHarness
 /// keys still come out in that field and nowhere else. It cannot tell a wrong
 /// edit at a moved caret from a right one, which needs what the document should
 /// hold, so those defects keep targeted tests (`ReviewFixRegressionTests`).
+///
+/// Every run also checks, after each step, the two things the composer does
+/// from memory: the text it remembers typing in the focused field is the text
+/// before that field's caret, and a period only ever replaces the space
+/// before the caret.
 @Suite("Input sequences", .serialized)
 @MainActor
 struct InputSequenceTests {
@@ -304,7 +309,9 @@ private final class SequenceRun {
 
         case .reportNoCaret:
             // Google Docs, terminals, a secure field: no usable answer, ever.
+            // The fake host then types at the end of what it holds.
             focused.client.select(NSRange(location: NSNotFound, length: 0))
+            caretMovedUnseen = true
 
         case .flipDeliveryPolicy:
             config.experimentalDirectInsertion.toggle()
@@ -325,7 +332,10 @@ private final class SequenceRun {
             focused.client.freezeReports = false
 
         case .hostIgnoresRanges:
+            // What such a host holds is not what the input method wrote, and
+            // stays so after it honours ranges again.
             focused.client.ignoresReplacementRange.toggle()
+            caretMovedUnseen = true
 
         case .typeWord:
             for key in Dubeolsik.keys(for: choices.pick(Self.words)) {
@@ -360,6 +370,31 @@ private final class SequenceRun {
             #expect(fields[index].client.text == untouchedBefore[index],
                     "an unfocused field's document changed to '\(fields[index].client.text)' at: \(trail)")
         }
+        expectRememberedTextIsBeforeTheCaret()
+    }
+
+    /// The text the composer remembers typing is what a Hanja lookup offers
+    /// and what lets a Space end a sentence. While it vouches for the focused
+    /// field (`HangulComposer.isBuffer(from:client:)`), it is the text that
+    /// ends at that field's caret — after every step, not only when a lookup
+    /// reads it.
+    private func expectRememberedTextIsBeforeTheCaret() {
+        let composer = PriTypeInputController.sharedComposer
+        let client = focused.client
+        let remembered = composer.localTextBuffer
+        // With nothing remembered and nothing being typed, an unseen move has
+        // nothing left to mislead: forgotten now, not at the next lookup.
+        if remembered.isEmpty, composer.preeditForDisplay.isEmpty { caretMovedUnseenIn = [] }
+        // A host dropping edits, or putting them elsewhere, holds what only it
+        // knows, and one that names no caret or whose reports trail its text
+        // cannot say where a candidate went; the two exemptions of a lookup
+        // apply here too.
+        guard !remembered.isEmpty, composer.isBuffer(from: client.bundleID, client: client),
+              !client.ignoresEdits, !client.ignoresReplacementRange, !client.freezeReports,
+              client.selection.location != NSNotFound, !bufferMayBeElsewhere else { return }
+        let before = (client.text as NSString).substring(to: caret) + pendingSyllable
+        #expect(before.hasSuffix(remembered + composer.preeditForDisplay),
+                "remembers '\(remembered)' + '\(composer.preeditForDisplay)' with '\(before)' before the caret at: \(trail)")
     }
 
     /// After an app switch IMK can hand the first key to a controller of the
@@ -456,17 +491,28 @@ private final class SequenceRun {
     /// it), until something empties the buffer. A host's reports can trail its
     /// text (Chromium), so what was typed is believed before what the host
     /// says; choosing a candidate still checks the host.
-    private var caretMovedUnseen = false
+    ///
+    /// Kept per field: the word remembered for one field says nothing of the
+    /// other, whose lookups get no such allowance.
+    private var caretMovedUnseen: Bool {
+        get { caretMovedUnseenIn.contains(focusedIndex) }
+        set { if newValue { caretMovedUnseenIn.insert(focusedIndex) } else { caretMovedUnseenIn.remove(focusedIndex) } }
+    }
+    private var caretMovedUnseenIn: Set<Int> = []
 
     /// The client came to front another field of its web page, and no key has
     /// been typed there yet. Its activation says the field may have changed,
     /// not that it did: the buffer stands for a lookup back in the same field.
-    private var fieldChangedUnseen = false
+    private var fieldChangedUnseen: Bool {
+        get { fieldChangedUnseenIn.contains(focusedIndex) }
+        set { if newValue { fieldChangedUnseenIn.insert(focusedIndex) } else { fieldChangedUnseenIn.remove(focusedIndex) } }
+    }
+    private var fieldChangedUnseenIn: Set<Int> = []
 
     /// Whether the buffer may hold a word that is not before the caret, for
     /// one of the two reasons above.
     private var bufferMayBeElsewhere: Bool {
-        if PriTypeInputController.sharedComposer.localTextBuffer.isEmpty { caretMovedUnseen = false }
+        if PriTypeInputController.sharedComposer.localTextBuffer.isEmpty { caretMovedUnseenIn = [] }
         return caretMovedUnseen || fieldChangedUnseen
     }
 
@@ -522,6 +568,10 @@ private final class SequenceRun {
         let end = caret + pending.utf16.count
         let namesCaret = client.selection.location != NSNotFound
         harness.candidates.choose(number)
+        // A candidate typed after its word, in a host that names no caret, is
+        // remembered as if it had replaced the word (`HangulComposer`'s
+        // `onSelect`): the buffer is off until it empties.
+        if !namesCaret || client.freezeReports { caretMovedUnseen = true }
         guard hostCanBeAsked else { return }
 
         var allowed = [typed, text as String]
@@ -539,12 +589,6 @@ private final class SequenceRun {
 
     /// A person moves focus to `index`, clicking into it.
     private func focus(_ index: Int) {
-        // Another client's field is known to be another field; the same one,
-        // activated again, tells nothing about where its caret is.
-        if index != focusedIndex {
-            caretMovedUnseen = false
-            fieldChangedUnseen = false
-        }
         focusedIndex = index
         harness.focus(focused)
         hostIsActivating = true
@@ -567,12 +611,15 @@ private final class SequenceRun {
     /// is about to retire. A key the input method passes on is the app's to
     /// handle, in the field that has focus in it.
     private func deliver(_ event: NSEvent, noted stroke: Stroke?, via retired: Field? = nil) {
-        fieldChangedUnseen = false
+        // A key in either field: the buffer starts over.
+        fieldChangedUnseenIn = []
         stroke.map { ledgers[focusedIndex].append($0) }
         spaceField = stroke == .literal(" ") ? focusedIndex : nil
         let target = retired ?? focused
         let candidatesWereOpen = harness.candidates.isVisible
         let callsBefore = target.client.calls.count
+        let typed = focused.client.text
+        let caretBefore = caret
         // The host's side of a key, as the harness runs it (`IMKHarness.keyDown`):
         // a host can act on a key the input method handled too.
         focused.client.keyDownWillReachInputMethod()
@@ -592,6 +639,7 @@ private final class SequenceRun {
             #expect(target.client.calls.count > callsBefore,
                     "a consumed key wrote nothing into the host at: \(trail)")
         }
+        expectAPeriodReplacedTheSpaceBeforeTheCaret(in: typed, caret: caretBefore)
         // Engine, adapter and host agree on the syllable being typed, in the
         // field a key was typed into. Not while the host drops the key's edits:
         // what it kept is settled when it takes edits again.
@@ -600,6 +648,28 @@ private final class SequenceRun {
             in: focused, hostAnswersTruly: !client.freezeReports && !client.ignoresReplacementRange) {
             Issue.record("\(disagreement) at: \(trail)")
         }
+    }
+
+    /// A double space ends a sentence by turning the space before the caret
+    /// into ". ": that space, standing after a letter or a digit, and nothing
+    /// else in the document. Not in a host that puts a ranged edit at its
+    /// caret, which only `ClientCompatibilityPolicy` can know of, nor in one
+    /// whose reports trail its text: a Space the app typed asks the host what
+    /// stands before the caret, and a stale answer names a stale place.
+    private func expectAPeriodReplacedTheSpaceBeforeTheCaret(in typed: String, caret: Int) {
+        let client = focused.client
+        let periods = { (text: String) in text.filter { $0 == "." }.count }
+        guard periods(client.text) > periods(typed), !client.ignoresReplacementRange,
+              !client.freezeReports else { return }
+        let text = typed as NSString
+        var expected: String?
+        if caret >= 2, text.substring(with: NSRange(location: caret - 1, length: 1)) == " ",
+           let sentenceEnd = text.substring(with: NSRange(location: caret - 2, length: 1)).first,
+           sentenceEnd.isLetter || sentenceEnd.isNumber {
+            expected = text.replacingCharacters(in: NSRange(location: caret - 1, length: 1), with: ". ")
+        }
+        #expect(client.text == expected,
+                "a period turned '\(typed)' (caret \(caret)) into '\(client.text)' at: \(trail)")
     }
 
     /// Whether `step` types the second of two spaces into the focused field:
