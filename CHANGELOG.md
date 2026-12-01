@@ -5,6 +5,12 @@ All notable changes to PriType-Swift will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.10.3] - 2026-12-01 (Stable)
+
+### 수정 (전환키·한자키)
+- Parsec으로 Windows에서 이 Mac에 원격 접속했을 때 한/영 전환과 한자 변환이 동작하지 않던 문제를 고쳤습니다. Parsec은 Windows의 한/영 키를 Mac에 보내지 않고, 수정키도 어느 키인지 알 수 없게 보냅니다. 이제 Ctrl만 눌렀다 떼면 한/영이 바뀌고(Parsec의 Ctrl↔Cmd 치환을 켠 경우), Alt만 눌렀다 떼면 한자 후보창이 열립니다. 왼쪽·오른쪽 키는 구분하지 않으며, Alt+Tab으로 창을 바꿀 때도 한자 후보창이 열립니다.
+- Chrome 원격 데스크톱으로 Windows에서 접속했을 때 Windows의 한/영 키로 한/영을 바꿀 수 있습니다. 이 키는 Mac에 JIS 키보드의 かな 키로 들어오며, 이제 이 키는 전환키 설정과 상관없이 한/영을 바꿉니다. 오른쪽 Alt는 그대로 한자키로 동작합니다.
+
 ## [2.10.2] - 2026-11-30 (Stable)
 
 ### 변경 (한글 입력)
@@ -38,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - F16~F20과 키패드 키를 `Key(106)` 같은 번호 대신 이름으로 표시합니다.
 
 ### 수정 (전환키·한자키)
-- (정정) Parsec 등으로 Windows에서 원격 접속했을 때 한/영 전환만 동작하지 않던 문제를 고쳤다고 안내했지만, 실제 Parsec에서는 여전히 동작하지 않았습니다. Parsec의 macOS 호스트는 수정키를 왼쪽·오른쪽 구분뿐 아니라 어느 키인지도 알 수 없게(키 코드 0) 보내는데, 이 버전은 어느 키인지는 남는다고 보고 좌우 구분만 보완했습니다. 다음 업데이트에서 다시 고칩니다.
+- (정정) Parsec 등으로 Windows에서 원격 접속했을 때 한/영 전환만 동작하지 않던 문제를 고쳤다고 안내했지만, 실제 Parsec에서는 여전히 동작하지 않았습니다. Parsec의 macOS 호스트는 수정키를 왼쪽·오른쪽 구분뿐 아니라 어느 키인지도 알 수 없게(키 코드 0) 보내는데, 이 버전은 어느 키인지는 남는다고 보고 좌우 구분만 보완했습니다. 2.10.3에서 다시 고쳤습니다.
 - 손쉬운 사용 권한 요청 버튼이 처음 거부한 뒤로는 아무 반응이 없던 문제를 고쳤습니다. 이제 시스템 설정의 해당 화면을 엽니다. 입력 모니터링 권한은 허용하면 설정 창에 바로 반영됩니다.
 
 ### 수정 (한글 입력)
