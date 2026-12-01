@@ -34,6 +34,8 @@ KEYCHAIN_PROFILE="${KEYCHAIN_PROFILE:-}"
 cleanup() {
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
         -u "$PAYLOAD_DIR/$APP_BUNDLE" >/dev/null 2>&1 || true
+    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+        -u "$TMP_ROOT/LauncherPayload/$APP_BUNDLE" >/dev/null 2>&1 || true
     rm -rf "$TMP_ROOT"
     rm -f "$COMPONENT_PLIST" "$LAUNCHER_COMPONENT_PLIST"
 }
@@ -186,7 +188,7 @@ EXPANDED_DIR="$TMP_ROOT/Expanded"
 pkgutil --expand-full "$PKG_OUTPUT" "$EXPANDED_DIR"
 for executable in \
     "BetterHangul-InputMethod.pkg/Payload/$APP_BUNDLE/Contents/MacOS/$APP_NAME" \
-    "BetterHangul-App.pkg/Payload/$APP_BUNDLE/Contents/MacOS/$APP_NAME"; do
+    "BetterHangul-App.pkg/Payload/$APP_BUNDLE/Contents/MacOS/BetterHangulLauncher"; do
     if [ ! -x "$EXPANDED_DIR/$executable" ]; then
         echo "Error: the PKG is missing $executable." >&2
         exit 1

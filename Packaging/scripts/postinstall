@@ -13,6 +13,9 @@ killall TextInputSwitcher 2>/dev/null || true
 killall keyboardservicesd 2>/dev/null || true
 killall imklaunchagent 2>/dev/null || true
 killall BetterHangul 2>/dev/null || true
+# PriType, upgraded from: IMK can relaunch it between preinstall's kill and the
+# removal of its bundle, and a process outlives its deleted bundle.
+killall PriTypeV2 2>/dev/null || true
 
 # 3. Determine if this is a fresh install or an update before migration.
 IS_UPDATE=false

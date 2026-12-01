@@ -50,7 +50,7 @@ swift run pritype-device-check --interactive
 | `physical-toggle-tap` | 사람이 누른 전환키가 탭에 도달하는가 (대화형) |
 | `physical-toggle-hid` | 사람이 누른 전환키가 대체 경로에 도달하는가 (대화형) |
 
-`accessibility`, `input-monitoring`, `event-tap`, `hid-open`은 검사를 실행하는 바이너리의 권한을 확인한다. 터미널에서 실행하면 보통 그 터미널에 부여된 권한이 적용된다. 설치된 PriTypeV2의 권한은 이 검사로 확인할 수 없다.
+`accessibility`, `input-monitoring`, `event-tap`, `hid-open`은 검사를 실행하는 바이너리의 권한을 확인한다. 터미널에서 실행하면 보통 그 터미널에 부여된 권한이 적용된다. 설치된 BetterHangul의 권한은 이 검사로 확인할 수 없다.
 
 ### `preferences-domain`이 첫 번째인 이유
 

@@ -33,6 +33,14 @@ struct RegistrationContractTests {
         return dict
     }
 
+    private func repoFile(_ path: String) throws -> String {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(contentsOf: repoRoot.appendingPathComponent(path), encoding: .utf8)
+    }
+
     private func modes(_ info: [String: Any]) -> [String: Any] {
         let comp = info["ComponentInputModeDict"] as? [String: Any]
         return (comp?["tsInputModeListKey"] as? [String: Any]) ?? [:]
@@ -71,6 +79,22 @@ struct RegistrationContractTests {
             #expect(mode["TISInputSourceID"] == nil, "per-mode TISInputSourceID must be absent (\(id))")
             #expect(mode["tsInputModeDefaultStateKey"] == nil, "tsInputModeDefaultStateKey must be absent (\(id))")
         }
+    }
+
+    /// The settings app in /Applications is a separate executable target, so it
+    /// repeats two values of the input method's rather than importing them.
+    @Test("The settings app opens this input method, with the argument it reads")
+    func launcherMatchesInputMethod() throws {
+        let info = try loadInfoPlist()
+        let bundleID = try #require(info["CFBundleIdentifier"] as? String)
+        let launcher = try repoFile("Sources/BetterHangulLauncher/main.swift")
+        let inputMethod = try repoFile("Sources/PriType/main.swift")
+
+        #expect(launcher.contains("let inputMethodBundleID = \"\(bundleID)\""))
+        let argument = #/showSettingsArgument = "([^"]+)"/#
+        let launcherArgument = try #require(launcher.firstMatch(of: argument)).1
+        let inputMethodArgument = try #require(inputMethod.firstMatch(of: argument)).1
+        #expect(launcherArgument == inputMethodArgument)
     }
 
     @Test("Core identity keys are correct")
