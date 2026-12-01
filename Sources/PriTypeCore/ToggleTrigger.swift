@@ -46,8 +46,8 @@ struct ModifierTapDetector {
 ///
 /// Parsec's macOS host posts every modifier as a flagsChanged event with key
 /// code 0 and the shared bits alone (⌘ 0x100000, ⌥ 0x80000, …), verified on a
-/// device: nothing says which key changed, let alone its side, so Left Alt and
-/// the 한/영 key of a Windows client are the same ⌥. Only the bit that changed
+/// device: nothing says which key changed, let alone its side, so a Windows
+/// client's Left and Right Alt are the same ⌥. Only the bit that changed
 /// says which modifier it was. Such an event cannot be swallowed — it may start
 /// a shortcut — so a remote modifier acts on release, when nothing else was
 /// pressed while it was down.

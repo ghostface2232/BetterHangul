@@ -5,7 +5,8 @@ import Testing
 
 /// Modifiers as Parsec's macOS host posts them, recorded on a device from a
 /// Windows client: flagsChanged with key code 0 and the shared bit alone,
-/// 0x80000 for 한/영 or either Alt, 0x100000 for either Ctrl (Ctrl↔Cmd swap on).
+/// 0x80000 for either Alt, 0x100000 for either Ctrl (Ctrl↔Cmd swap on). The
+/// 한/영 key itself never arrives: Parsec drops it on the Windows side.
 @Suite("Modifiers posted by a remote-desktop host with key code 0")
 struct RemoteModifierTests {
     private final class Actions: @unchecked Sendable {
@@ -71,7 +72,7 @@ struct RemoteModifierTests {
         #expect(actions.snapshot == ["toggle"])
     }
 
-    @Test("A remote ⌥ (한/영 or Alt) tapped alone opens the Hanja candidates by default")
+    @Test("A remote ⌥ (either Alt) tapped alone opens the Hanja candidates by default")
     func optionLooksUpHanja() throws {
         let (tap, actions) = makeTap()
         #expect(!send(tap, .flagsChanged, try remote(Self.option)))
