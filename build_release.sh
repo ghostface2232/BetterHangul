@@ -54,6 +54,13 @@ rm -rf "$LEGACY_PAYLOAD_DIR"
 mkdir -p "$MACOS_DIR"
 mkdir -p "$RESOURCES_DIR"
 
+# The bundle launches what Info.plist names, so the two must agree.
+PLIST_EXECUTABLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" Info.plist)
+if [ "$PLIST_EXECUTABLE" != "$APP_NAME" ]; then
+    echo "Error: Info.plist names the executable $PLIST_EXECUTABLE, but the bundle gets $APP_NAME." >&2
+    exit 1
+fi
+
 # Copy executable and Info.plist
 cp "$BUILD_DIR/PriType" "$MACOS_DIR/$APP_NAME"
 Tools/stamp_sdk_version.sh "$MACOS_DIR/$APP_NAME"
