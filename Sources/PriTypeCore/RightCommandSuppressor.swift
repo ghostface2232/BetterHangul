@@ -577,6 +577,15 @@ public final class RightCommandSuppressor: Sendable {
                 state.commandDownAwaitingKey = nil
                 state.onCommandDown?(commandDown)
             }
+            // The かな key is a language key on its own: Chrome Remote Desktop
+            // sends a Windows 한/영 key as it, so it toggles whatever the binding.
+            if priTypeToggleEnabled && keyCode == KeyCode.jisKana
+                && Self.hasExactModifiers(flags: event.flags, required: []) {
+                if isAutorepeat { return nil }
+                DebugLogger.log("RightCommandSuppressor: JIS Kana key - TOGGLE")
+                triggerToggle(state, event)
+                return nil
+            }
             // Regular key (non-modifier) as toggle — a single key (F13) or a combo
             // (Control+Space). Exactly its modifiers either way: a lone F5 must
             // not take ⌘F5 from macOS any more than ⌃Space takes ⌃⌥Space.

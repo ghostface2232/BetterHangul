@@ -160,4 +160,22 @@ struct RemoteModifierTests {
         #expect(send(tap, .flagsChanged, press))
         #expect(actions.snapshot == ["toggle"])
     }
+
+    @Test("The かな key, a Windows 한/영 over Chrome Remote Desktop, toggles whatever the binding")
+    func kanaToggles() throws {
+        let (tap, actions) = makeTap()
+        // Chrome Remote Desktop marks its events non-coalesced and nothing else.
+        let posted: UInt64 = 0x2000_0000
+        #expect(send(tap, .keyDown, try key(104, flags: posted)), "swallowed")
+        #expect(actions.snapshot == ["toggle"])
+
+        let held = try key(104, flags: posted)
+        held.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+        #expect(send(tap, .keyDown, held), "a repeat is swallowed")
+        #expect(actions.snapshot == ["toggle"], "but does not toggle again")
+
+        #expect(!send(tap, .keyDown, try key(104, flags: posted | Self.command)), "⌘かな is the app's")
+        #expect(!send(tap, .keyDown, try key(104, flags: posted), excluded: true))
+        #expect(actions.snapshot == ["toggle"])
+    }
 }

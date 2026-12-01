@@ -58,6 +58,10 @@ public enum KeyCode {
     /// Right Option key (61)
     public static let rightOption: Int64 = 61
     
+    /// JIS かな key (104). Chrome Remote Desktop sends a Windows client's
+    /// 한/영 key as this, so it always toggles (`RightCommandSuppressor`).
+    public static let jisKana: Int64 = 104
+
     /// Space key in Int64 context for CGEventTap (49)
     public static let spaceInt64: Int64 = 49
     
