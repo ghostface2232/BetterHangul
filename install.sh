@@ -87,6 +87,12 @@ rm -rf "$INSTALL_DIR/PriType.app" "$INSTALL_DIR/PriTypeV2.app"
 rm -rf "$INSTALL_DIR/$APP_BUNDLE"
 mv "$APP_BUNDLE" "$INSTALL_DIR/"
 
+# The app that opens the settings, where a per-user install puts apps.
+LAUNCHER_BUNDLE="$HOME/Applications/$APP_BUNDLE"
+echo "Installing the settings app to $LAUNCHER_BUNDLE..."
+Tools/assemble_launcher.sh "$BUILD_DIR" "$LAUNCHER_BUNDLE"
+codesign --force --options runtime --sign "${SIGNING_IDENTITY:--}" "$LAUNCHER_BUNDLE"
+
 echo "Installation complete!"
 echo "Please log out and log back in, or restart your computer."
 echo "Then enable '$APP_NAME' in System Settings > Keyboard > Input Sources."

@@ -21,6 +21,7 @@ Packaging/Payload/
 # Temporary files
 /test*.swift
 BetterHangul_components.plist
+BetterHangul_app_components.plist
 
 # Log & crash files (may contain local paths)
 *.log

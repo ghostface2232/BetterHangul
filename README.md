@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ghostface2232/PriType-Swift/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ghostface2232/PriType-Swift?label=release"></a>
+  <a href="https://github.com/ghostface2232/BetterHangul/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ghostface2232/BetterHangul?label=release"></a>
   <img alt="macOS" src="https://img.shields.io/badge/macOS-14.0%2B-111111">
   <img alt="Apple silicon" src="https://img.shields.io/badge/Apple%20silicon-arm64-111111">
   <img alt="Swift" src="https://img.shields.io/badge/Swift-6.2-F05138">
@@ -56,7 +56,7 @@ PriType을 포크해 만들었으며, 2.10.x까지는 PriType이라는 이름으
 
 macOS 14.0 Sonoma 이상이 설치된 Apple silicon Mac이 필요합니다.
 
-1. [최신 릴리즈](https://github.com/ghostface2232/PriType-Swift/releases/latest)에서 `BetterHangul.pkg`를 다운로드합니다.
+1. [최신 릴리즈](https://github.com/ghostface2232/BetterHangul/releases/latest)에서 `BetterHangul.pkg`를 다운로드합니다.
 2. PKG를 실행해 설치합니다. macOS가 "Apple이 확인할 수 없음"이라며 막으면, `시스템 설정 > 개인정보 보호 및 보안` 아래쪽의 **그래도 열기**를 누른 뒤 다시 실행합니다.
 3. `시스템 설정 > 키보드 > 텍스트 입력 > 입력 소스`에서 BetterHangul `한글` 입력 소스를 추가합니다.
 4. 메뉴 막대의 입력 메뉴에서 BetterHangul을 선택합니다. 한/영은 전환키(기본값 우측 Command)로 바꿉니다.
@@ -64,7 +64,7 @@ macOS 14.0 Sonoma 이상이 설치된 Apple silicon Mac이 필요합니다.
 > [!NOTE]
 > 릴리즈 PKG는 GitHub Actions의 깨끗한 macOS VM에서 태그 기준으로 빌드합니다. Apple 공증은 받지 않았으므로 처음 설치할 때 한 번 허용해야 합니다.
 
-설정 창은 BetterHangul을 선택한 상태에서 입력 메뉴의 `BetterHangul 설정…`으로 엽니다. 앱 번들은 `/Library/Input Methods/BetterHangul.app`에 설치됩니다.
+설정 창은 `응용 프로그램` 폴더(또는 Spotlight, Launchpad)의 BetterHangul을 실행해 엽니다. BetterHangul을 선택한 상태라면 입력 메뉴의 `BetterHangul 설정…`으로도 열 수 있습니다. 입력기 본체는 `/Library/Input Methods/BetterHangul.app`에, 설정을 여는 앱은 `/Applications/BetterHangul.app`에 설치됩니다.
 
 ### PriType에서 옮겨 오는 경우
 

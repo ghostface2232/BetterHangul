@@ -88,6 +88,10 @@ let package = Package(
                 .unsafeFlags(["-framework", "InputMethodKit"])
             ]
         ),
+        // /Applications/BetterHangul.app: opens the input method's settings.
+        .executableTarget(
+            name: "BetterHangulLauncher"
+        ),
         .executableTarget(
             name: "PriTypeBenchmark",
             dependencies: ["PriTypeCore", "PriTypeIMKHarness"],

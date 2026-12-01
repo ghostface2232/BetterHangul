@@ -57,6 +57,17 @@ BetterHangul.app
 9. 업데이트 알림을 준비한다.
 10. 이전 실행에서 시작한 업데이트 설치 결과를 확인한다(`UpdateInstaller.reportPendingInstall()`).
 11. 자동 확인이 켜져 있으면 백그라운드에서 새 버전을 확인한다.
+12. `--show-settings` 인자로 실행됐으면 설정 창을 연다(설정 앱이 입력기를 새로 띄운 경우).
+
+## 설정 앱 (`Sources/BetterHangulLauncher`)
+
+입력기 본체는 `/Library/Input Methods`에 있어야 하고, 그곳은 사용자가 앱을 찾는 곳이 아니다. 그래서 pkg는 `/Applications/BetterHangul.app`(번들 ID `io.github.ghostface2232.BetterHangul`)을 함께 설치한다. 이 앱은 설정 UI를 갖지 않고, 입력기를 번들 ID로 찾아 연 뒤 끝난다.
+
+- 입력기가 실행 중이면 macOS가 재실행(reopen)을 보내고, 입력기는 `applicationShouldHandleReopen`에서 설정 창을 연다. Finder에서 입력기 번들을 여는 것과 같은 경로다.
+- 실행 중이 아니면 `--show-settings` 인자로 띄우고, 입력기는 시작이 끝난 뒤 설정 창을 연다.
+- 입력기를 찾지 못하면 다시 설치하라는 경고를 띄운다.
+
+설정 UI를 별도 앱으로 옮기지 않은 이유: 손쉬운 사용·입력 모니터링 권한은 입력기 프로세스에 부여된다. 설정 창은 그 권한 상태를 보여 주고 요청도 하므로, 입력기 안에 있어야 한다.
 
 ## 키 입력 경로
 
@@ -353,6 +364,7 @@ SwiftUI, 720×560. 사이드바(`NavigationSplitView`)에서 다음 항목을 �
 | 타깃 | 종류 | 역할 |
 |---|---|---|
 | `PriType` | 실행 파일 | 앱 진입점(`main.swift`). 번들에서는 `BetterHangul` |
+| `BetterHangulLauncher` | 실행 파일 | `/Applications/BetterHangul.app`. 입력기를 열어 설정 창을 띄우고 바로 끝난다(아래 "설정 앱") |
 | `PriTypeCore` | 라이브러리 | 입력기 로직 전부. 외부 의존성이 없다. libhangul-swift는 테스트 타깃만 쓴다(한자 사전을 libhangul `HanjaTable`과 대조) |
 | `PriTypeIMKHarness` | 라이브러리 | 실제 `PriTypeInputController`를 가짜 입력칸(`FakeTextClient`)에 연결해 키를 흘려 넣는 통합 테스트 도구. 한자 후보창은 `FakeCandidatePresenter`가 대신해 후보를 기록하고 선택·클릭을 흉내 낸다. `Dubeolsik`은 한글 문장을 두벌식 키로 바꾼다 |
 | `PriTypeHanjaCompiler` | 실행 파일 | `hanja.txt` → `hanja.dat` 컴파일 |
@@ -434,9 +446,9 @@ Swift Testing 기반, 747개 테스트와 91개 Suite(2026-11-30 기준). Comman
 
 | 스크립트 | 하는 일 |
 |---|---|
-| `install.sh` | 릴리스 빌드, 앱 번들 조립, 서명(지정한 인증서 → `PriType Release` → Apple Development → 자체 서명 `PriTypeDev` → ad-hoc), `~/Library/Input Methods`에 설치 |
-| `build_release.sh` | 릴리스 빌드, 서명(`APP_SIGN_IDENTITY`, 기본 ad-hoc), `/Library/Input Methods`에 설치하는 pkg 생성. Developer ID 인증서와 `KEYCHAIN_PROFILE`을 주면 pkg 서명과 공증까지 한다. 결과는 `BetterHangul.pkg` |
-| `build_debug.sh` | 디버그 빌드 pkg를 만든다. Developer ID Application과 Installer 인증서가 필요하며, 항상 `PriTypeNotary` 프로필로 공증한다 |
+| `install.sh` | 릴리스 빌드, 앱 번들 조립, 서명(지정한 인증서 → `PriType Release` → Apple Development → 자체 서명 `PriTypeDev` → ad-hoc), `~/Library/Input Methods`에 설치. 설정 앱은 `~/Applications`에 설치 |
+| `build_release.sh` | 릴리스 빌드, 서명(`APP_SIGN_IDENTITY`, 기본 ad-hoc), 입력기(`/Library/Input Methods`)와 설정 앱(`/Applications`) 두 구성 요소를 묶은 pkg 생성. 두 구성 요소 모두 재배치와 버전 검사를 끈다. Developer ID 인증서와 `KEYCHAIN_PROFILE`을 주면 pkg 서명과 공증까지 한다. 결과는 `BetterHangul.pkg` |
+| `build_debug.sh` | 디버그 빌드 pkg를 만든다. 설정 앱은 넣지 않는다. Developer ID Application과 Installer 인증서가 필요하며, 항상 `PriTypeNotary` 프로필로 공증한다 |
 | `distribute.sh` | 서명한 앱을 zip으로 묶고 선택적으로 공증 |
 | `Packaging/scripts/` | pkg의 `preinstall`(이전 버전 제거), `postinstall`(입력 관련 프로세스 재시작, 새 설치면 입력 소스 설정 열기) |
 
@@ -445,9 +457,10 @@ CI(`.github/workflows/ci.yml`)는 main으로 가는 PR에서만 빌드, `swift t
 ## 디렉터리 구조
 
 ```
-PriType-Swift/
+BetterHangul/
 ├── Sources/
 │   ├── PriType/                 # 앱 진입점
+│   ├── BetterHangulLauncher/    # /Applications의 설정 앱
 │   ├── PriTypeCore/             # 입력기 로직 (위 표)
 │   │   └── Resources/
 │   │       ├── hanja.dat        # 컴파일된 한자 사전 (6.9MB, 키 222,709개)
@@ -462,8 +475,9 @@ PriType-Swift/
 ├── Tools/
 │   ├── hanja/hanja.txt          # 한자 사전 원본 (libhangul, BSD)
 │   ├── generate_assets.swift, ime-attr-probe/
-│   └── sign_update.swift, stamp_sdk_version.sh, compile_app_icon.sh
+│   └── sign_update.swift, stamp_sdk_version.sh, compile_app_icon.sh, assemble_launcher.sh
 ├── Resources/                   # 앱 번들 리소스 (InfoPlist.strings)
+├── Launcher/Info.plist          # 설정 앱 Info.plist (버전은 빌드 때 루트 Info.plist에서 복사)
 ├── Packaging/scripts/           # pkg 설치 스크립트
 ├── Docs/                        # 실기기 검증, 결정 이력, 직접 입력 타당성, 릴리스 러너 보안
 │   ├── DeviceVerification.md, History.md

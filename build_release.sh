@@ -18,6 +18,7 @@ PKG_OUTPUT="BetterHangul.pkg"
 # this one's.
 rm -f "$PKG_OUTPUT"
 COMPONENT_PLIST="BetterHangul_components.plist"
+LAUNCHER_COMPONENT_PLIST="BetterHangul_app_components.plist"
 # Signing is chosen by the caller, not discovered from the keychain:
 #   APP_SIGN_IDENTITY  codesign identity for the app. Defaults to "-" (ad-hoc).
 #                      Any fixed certificate, even a self-signed one, keeps
@@ -34,7 +35,7 @@ cleanup() {
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
         -u "$PAYLOAD_DIR/$APP_BUNDLE" >/dev/null 2>&1 || true
     rm -rf "$TMP_ROOT"
-    rm -f "$COMPONENT_PLIST"
+    rm -f "$COMPONENT_PLIST" "$LAUNCHER_COMPONENT_PLIST"
 }
 trap cleanup EXIT
 
@@ -101,27 +102,60 @@ if ! codesign --display --verbose=1 "$PAYLOAD_DIR/$APP_BUNDLE" 2>&1 | grep -q '^
 fi
 codesign --display --requirements - "$PAYLOAD_DIR/$APP_BUNDLE" 2>&1 | grep designated || true
 
+# /Applications/BetterHangul.app opens the input method's settings. Signed
+# like the input method, so both carry the same identity.
+LAUNCHER_PAYLOAD_DIR="$TMP_ROOT/LauncherPayload"
+Tools/assemble_launcher.sh "$BUILD_DIR" "$LAUNCHER_PAYLOAD_DIR/$APP_BUNDLE"
+find "$LAUNCHER_PAYLOAD_DIR" -name '._*' -delete
+xattr -cr "$LAUNCHER_PAYLOAD_DIR/$APP_BUNDLE" 2>/dev/null || true
+codesign "${SIGN_ARGS[@]}" "$LAUNCHER_PAYLOAD_DIR/$APP_BUNDLE"
+codesign --verify --strict --verbose=2 "$LAUNCHER_PAYLOAD_DIR/$APP_BUNDLE"
+
 # Building the PKG
 APP_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Info.plist)
 PKG_VERSION="${APP_VERSION}"
 
 echo "[4/6] Building the PKG installer..."
 
-# Disable relocation by generating a component plist
-echo "Generating component plist to disable relocation..."
-pkgbuild --analyze --root "$PAYLOAD_DIR" "$COMPONENT_PLIST"
-# Use plutil to change BundleIsRelocatable to false for the first item
-plutil -replace 0.BundleIsRelocatable -bool NO "$COMPONENT_PLIST"
-# The installer skips a bundle whose installed copy reports a newer version,
-# which here can only ever leave the Mac with no input method at all:
-# preinstall has already deleted the old app by the time that decision is
-# made. Reproduced going from an installed 2.8.0 to a 2.7.9 package — the
-# installer reported success and "/Library/Input Methods" was left empty.
-# Downgrades are the realistic case: a beta tester moving back to stable.
-plutil -replace 0.BundleIsVersionChecked -bool NO "$COMPONENT_PLIST"
+# One component per install location, joined into a product archive.
+#
+# Relocation is off for every bundle: the installer would otherwise install
+# over a copy of the same bundle id wherever the user moved it.
+# Version checks are off too. The installer skips a bundle whose installed
+# copy reports a newer version, which here can only ever leave the Mac with no
+# input method at all: preinstall has already deleted the old app by the time
+# that decision is made. Reproduced going from an installed 2.8.0 to a 2.7.9
+# package — the installer reported success and "/Library/Input Methods" was
+# left empty. Downgrades are the realistic case: a beta tester moving back to
+# stable.
+component_plist() {
+    pkgbuild --analyze --root "$1" "$2"
+    local i=0
+    while plutil -extract "$i" xml1 -o /dev/null "$2" 2>/dev/null; do
+        plutil -replace "$i.BundleIsRelocatable" -bool NO "$2"
+        plutil -replace "$i.BundleIsVersionChecked" -bool NO "$2"
+        i=$((i + 1))
+    done
+}
+component_plist "$PAYLOAD_DIR" "$COMPONENT_PLIST"
+component_plist "$LAUNCHER_PAYLOAD_DIR" "$LAUNCHER_COMPONENT_PLIST"
 
 # PriType packages used com.meapri.PriTypeV2. A new identifier only leaves their
 # receipt behind: relocation is off and preinstall removes the old app either way.
+pkgbuild --root "$PAYLOAD_DIR" \
+         --component-plist "$COMPONENT_PLIST" \
+         --install-location "$INSTALL_DIR" \
+         --scripts "Packaging/scripts" \
+         --identifier "io.github.ghostface2232.pkg.BetterHangul" \
+         --version "$PKG_VERSION" \
+         "$TMP_ROOT/BetterHangul-InputMethod.pkg"
+pkgbuild --root "$LAUNCHER_PAYLOAD_DIR" \
+         --component-plist "$LAUNCHER_COMPONENT_PLIST" \
+         --install-location "/Applications" \
+         --identifier "io.github.ghostface2232.pkg.BetterHangul.app" \
+         --version "$PKG_VERSION" \
+         "$TMP_ROOT/BetterHangul-App.pkg"
+
 PKG_SIGN_ARGS=()
 if [ -n "$PKG_SIGN_IDENTITY" ]; then
     echo "Using Installer Identity: $PKG_SIGN_IDENTITY"
@@ -129,14 +163,10 @@ if [ -n "$PKG_SIGN_IDENTITY" ]; then
 else
     echo "Leaving the PKG unsigned"
 fi
-pkgbuild --root "$PAYLOAD_DIR" \
-         --component-plist "$COMPONENT_PLIST" \
-         --install-location "$INSTALL_DIR" \
-         --scripts "Packaging/scripts" \
-         --identifier "io.github.ghostface2232.pkg.BetterHangul" \
-         --version "$PKG_VERSION" \
-         "${PKG_SIGN_ARGS[@]}" \
-         "$PKG_OUTPUT"
+productbuild --package "$TMP_ROOT/BetterHangul-InputMethod.pkg" \
+             --package "$TMP_ROOT/BetterHangul-App.pkg" \
+             "${PKG_SIGN_ARGS[@]}" \
+             "$PKG_OUTPUT"
 
 if [ -n "$KEYCHAIN_PROFILE" ]; then
     if [ -z "$PKG_SIGN_IDENTITY" ] || [[ "$APP_SIGN_IDENTITY" != "Developer ID Application:"* ]]; then
@@ -152,17 +182,28 @@ else
 fi
 
 echo "[6/6] Validating the package..."
-if ! pkgutil --payload-files "$PKG_OUTPUT" | grep -q "BetterHangul.app/Contents/MacOS/BetterHangul$"; then
-    echo "Error: the PKG payload is missing the app executable." >&2
-    exit 1
-fi
+EXPANDED_DIR="$TMP_ROOT/Expanded"
+pkgutil --expand-full "$PKG_OUTPUT" "$EXPANDED_DIR"
+for executable in \
+    "BetterHangul-InputMethod.pkg/Payload/$APP_BUNDLE/Contents/MacOS/$APP_NAME" \
+    "BetterHangul-App.pkg/Payload/$APP_BUNDLE/Contents/MacOS/$APP_NAME"; do
+    if [ ! -x "$EXPANDED_DIR/$executable" ]; then
+        echo "Error: the PKG is missing $executable." >&2
+        exit 1
+    fi
+done
 # What L10n and the Hanja lookup load, not just the bundle's directory.
+CORE_RESOURCES="$EXPANDED_DIR/BetterHangul-InputMethod.pkg/Payload/$APP_BUNDLE/Contents/Resources/PriType_PriTypeCore.bundle/Contents/Resources"
 for resource in ko.lproj/Localizable.strings en.lproj/Localizable.strings hanja.dat; do
-    if ! pkgutil --payload-files "$PKG_OUTPUT" | grep -q "PriType_PriTypeCore.bundle/Contents/Resources/$resource$"; then
+    if [ ! -f "$CORE_RESOURCES/$resource" ]; then
         echo "Error: the PKG payload is missing $resource in PriType_PriTypeCore.bundle." >&2
         exit 1
     fi
 done
+if [ ! -x "$EXPANDED_DIR/BetterHangul-InputMethod.pkg/Scripts/preinstall" ]; then
+    echo "Error: the input method component lost its install scripts." >&2
+    exit 1
+fi
 if [ -n "$PKG_SIGN_IDENTITY" ]; then
     pkgutil --check-signature "$PKG_OUTPUT"
 fi
