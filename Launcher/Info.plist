@@ -7,7 +7,7 @@
 	<key>CFBundleDisplayName</key>
 	<string>BetterHangul</string>
 	<key>CFBundleExecutable</key>
-	<string>BetterHangul</string>
+	<string>BetterHangulLauncher</string>
 	<key>CFBundleIconFile</key>
 	<string>PriType</string>
 	<key>CFBundleIconName</key>

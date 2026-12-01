@@ -37,7 +37,7 @@ BetterHangul.app
 - 최상위나 모드별 `TISInputSourceID`는 두지 않는다. `RegistrationContractTests`가 이 계약을 지킨다.
 - 2.10.x까지는 PriType이라는 이름으로 원본과 같은 번들 ID `com.pritype.inputmethod.v2`를 썼다. 그래서 원본 PriType과 입력 소스·설정 도메인·IMK 연결 이름이 겹쳤다. 이름을 BetterHangul로 바꾸면서 이 셋을 모두 새로 정했다. 번들 ID에는 macOS 입력기 관례대로 `.inputmethod.`를 넣었다.
   - 설정 키 이름(`com.pritype.*`)과 모듈·타입 이름은 그대로 두었다. 바꿔도 사용자에게 달라지는 것이 없다.
-  - 새 도메인에 설정이 하나도 없으면 첫 실행 때 PriType 도메인의 `com.pritype.*` 키를 복사한다. PriType 도메인은 지우지 않는다.
+  - 첫 실행 때 PriType 도메인의 `com.pritype.*` 키 가운데 새 도메인에 없는 것을 복사하고, 다 복사한 뒤 `com.pritype.migratedFromPriType`을 남긴다. 복사가 중간에 끊기면 다음 실행이 나머지를 채운다. 완료 표시가 있으면 다시 복사하지 않는다. PriType 도메인은 지우지 않는다.
   - 입력 소스와 손쉬운 사용·입력 모니터링 권한은 옮길 수 없다. `postinstall`은 PriType에서 넘어온 설치를 새 설치로 보고 입력 소스 설정을 연다.
   - 설치된 PriType은 `PriTypeV2_Release.pkg`라는 이름의 릴리스 파일만 찾는다. 그래서 릴리스 워크플로가 같은 패키지를 그 이름으로도 올린다.
 
@@ -364,7 +364,7 @@ SwiftUI, 720×560. 사이드바(`NavigationSplitView`)에서 다음 항목을 �
 | 타깃 | 종류 | 역할 |
 |---|---|---|
 | `PriType` | 실행 파일 | 앱 진입점(`main.swift`). 번들에서는 `BetterHangul` |
-| `BetterHangulLauncher` | 실행 파일 | `/Applications/BetterHangul.app`. 입력기를 열어 설정 창을 띄우고 바로 끝난다(아래 "설정 앱") |
+| `BetterHangulLauncher` | 실행 파일 | `/Applications/BetterHangul.app`. 입력기를 열어 설정 창을 띄우고 바로 끝난다(위 "설정 앱"). 실행 파일 이름은 입력기 프로세스와 구별되도록 `BetterHangulLauncher`다 |
 | `PriTypeCore` | 라이브러리 | 입력기 로직 전부. 외부 의존성이 없다. libhangul-swift는 테스트 타깃만 쓴다(한자 사전을 libhangul `HanjaTable`과 대조) |
 | `PriTypeIMKHarness` | 라이브러리 | 실제 `PriTypeInputController`를 가짜 입력칸(`FakeTextClient`)에 연결해 키를 흘려 넣는 통합 테스트 도구. 한자 후보창은 `FakeCandidatePresenter`가 대신해 후보를 기록하고 선택·클릭을 흉내 낸다. `Dubeolsik`은 한글 문장을 두벌식 키로 바꾼다 |
 | `PriTypeHanjaCompiler` | 실행 파일 | `hanja.txt` → `hanja.dat` 컴파일 |
@@ -410,6 +410,7 @@ SwiftUI, 720×560. 사이드바(`NavigationSplitView`)에서 다음 항목을 �
 | `ABCLayoutStatusProbe`, `ABCRemovalVerification` | ABC 끄기 결과를 새 프로세스로 확인 |
 | `ConfigurationManager` | 사용자 설정(`UserDefaults`), 키 바인딩 이관, macOS 설정 읽기(`PolledPreference`). `ConfigurationProviding`으로 테스트에서 대체 가능 |
 | `PreferencesDomain` | 이 프로세스에서 읽을 앱 설정 도메인을 정한다 |
+| `PriTypePreferencesMigration` | PriType에서 옮겨 온 첫 실행에 PriType의 설정을 이 앱의 도메인으로 복사한다(위 "등록 정보") |
 | `SettingsWindowController` | 설정 창 |
 | `UpdateChecker`, `UpdateNotifier`, `ReleaseChannel` | 업데이트 확인, 알림, 정식·베타 채널 판정 |
 | `UpdateInstaller` | 릴리스 패키지를 내려받아 검증하고 관리자 권한으로 설치한다 |

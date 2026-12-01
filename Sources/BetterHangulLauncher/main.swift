@@ -15,6 +15,7 @@ let showSettingsArgument = "--show-settings"
 
 let app = NSApplication.shared
 
+@MainActor
 func fail(_ detail: String?) -> Never {
     let korean = Locale.preferredLanguages.first?.hasPrefix("ko") == true
     let alert = NSAlert()

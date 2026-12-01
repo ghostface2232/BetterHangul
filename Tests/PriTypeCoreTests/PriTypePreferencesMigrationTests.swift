@@ -17,18 +17,22 @@ struct PriTypePreferencesMigrationTests {
         #expect(copied["com.pritype.toggleKey"] as? Int == 61)
     }
 
-    @Test("Once the app has a setting of its own, PriType's are not copied again")
-    func neverOverwrites() {
-        let legacy: [String: Any] = ["com.pritype.toggleKey": 61]
-        let current: [String: Any] = ["com.pritype.hanjaEnabled": true]
-        #expect(PriTypePreferencesMigration.settingsToCarryOver(from: legacy, into: current).isEmpty)
+    @Test("A copy cut short is finished on the next launch, without replacing what it wrote")
+    func resumesPartialCopy() {
+        let legacy: [String: Any] = [
+            "com.pritype.toggleKey": 61,
+            "com.pritype.hanjaKeyBinding": "rightOption",
+            "com.pritype.toggleExcludedBundleIDs": ["com.parsec.www"],
+        ]
+        let current: [String: Any] = ["com.pritype.toggleKey": 54]
+        let copied = PriTypePreferencesMigration.settingsToCarryOver(from: legacy, into: current)
+        #expect(Set(copied.keys) == ["com.pritype.hanjaKeyBinding", "com.pritype.toggleExcludedBundleIDs"])
     }
 
-    @Test("A window frame alone does not count as the app's own settings")
-    func appKitKeysDoNotBlock() {
-        let legacy: [String: Any] = ["com.pritype.toggleKey": 61]
-        let current: [String: Any] = ["NSWindow Frame PriTypeSettings": "0 0 640 480 0 0 1512 982 "]
-        #expect(PriTypePreferencesMigration.settingsToCarryOver(from: legacy, into: current).count == 1)
+    @Test("PriType's own completion mark, if it ever had one, is not copied")
+    func completionMarkIsNotASetting() {
+        let legacy: [String: Any] = [PriTypePreferencesMigration.completedKey: true]
+        #expect(PriTypePreferencesMigration.settingsToCarryOver(from: legacy, into: nil).isEmpty)
     }
 
     @Test("Nothing to copy without PriType")

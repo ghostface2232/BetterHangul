@@ -19,8 +19,10 @@ CONTENTS_DIR="$APP_BUNDLE/Contents"
 rm -rf "$APP_BUNDLE"
 mkdir -p "$CONTENTS_DIR/MacOS" "$CONTENTS_DIR/Resources"
 
-cp "$BUILD_DIR/BetterHangulLauncher" "$CONTENTS_DIR/MacOS/BetterHangul"
-"$ROOT_DIR/Tools/stamp_sdk_version.sh" "$CONTENTS_DIR/MacOS/BetterHangul"
+# Not "BetterHangul": that is the input method's process, which the install
+# scripts find and kill by name.
+cp "$BUILD_DIR/BetterHangulLauncher" "$CONTENTS_DIR/MacOS/BetterHangulLauncher"
+"$ROOT_DIR/Tools/stamp_sdk_version.sh" "$CONTENTS_DIR/MacOS/BetterHangulLauncher"
 
 cp "$ROOT_DIR/Launcher/Info.plist" "$CONTENTS_DIR/"
 for key in CFBundleShortVersionString CFBundleVersion; do
