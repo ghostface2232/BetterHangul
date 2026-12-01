@@ -1276,7 +1276,7 @@ struct SettingsSidebarAppRow: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text("PriType")
+                Text(L10n.app.name)
                     .font(.body.weight(.semibold))
                 Text("v\(AboutInfo.displayVersion)")
                     .font(.subheadline)

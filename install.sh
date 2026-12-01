@@ -2,7 +2,7 @@
 set -e
 
 # Define variables
-APP_NAME="PriTypeV2"
+APP_NAME="BetterHangul"
 BUILD_DIR=".build/release"
 INSTALL_DIR="$HOME/Library/Input Methods"
 APP_BUNDLE="${APP_NAME}.app"
@@ -18,8 +18,8 @@ mkdir -p "$MACOS_DIR"
 mkdir -p "$RESOURCES_DIR"
 
 echo "Copying executable..."
-cp "$BUILD_DIR/PriType" "$MACOS_DIR/PriTypeV2"
-Tools/stamp_sdk_version.sh "$MACOS_DIR/PriTypeV2"
+cp "$BUILD_DIR/PriType" "$MACOS_DIR/$APP_NAME"
+Tools/stamp_sdk_version.sh "$MACOS_DIR/$APP_NAME"
 
 echo "Copying Info.plist..."
 cp Info.plist "$CONTENTS_DIR/"
@@ -83,9 +83,15 @@ fi
 
 echo "Installing to $INSTALL_DIR..."
 mkdir -p "$INSTALL_DIR"
-rm -rf "$INSTALL_DIR/PriType.app"
+rm -rf "$INSTALL_DIR/PriType.app" "$INSTALL_DIR/PriTypeV2.app"
 rm -rf "$INSTALL_DIR/$APP_BUNDLE"
 mv "$APP_BUNDLE" "$INSTALL_DIR/"
+
+# The app that opens the settings, where a per-user install puts apps.
+LAUNCHER_BUNDLE="$HOME/Applications/$APP_BUNDLE"
+echo "Installing the settings app to $LAUNCHER_BUNDLE..."
+Tools/assemble_launcher.sh "$BUILD_DIR" "$LAUNCHER_BUNDLE"
+codesign --force --options runtime --sign "${SIGNING_IDENTITY:--}" "$LAUNCHER_BUNDLE"
 
 echo "Installation complete!"
 echo "Please log out and log back in, or restart your computer."

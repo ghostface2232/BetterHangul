@@ -35,7 +35,7 @@ import os
 ///
 /// So tracing is switched on deliberately, and read once:
 ///
-///     defaults write com.pritype.inputmethod.v2 com.pritype.signposts -bool YES
+///     defaults write io.github.ghostface2232.inputmethod.BetterHangul com.pritype.signposts -bool YES
 ///
 /// A run without it pays one `Bool`. The Release binary is the same either way,
 /// which is the part worth keeping: latency is measured on the build people use,

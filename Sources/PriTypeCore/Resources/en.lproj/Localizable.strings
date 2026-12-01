@@ -24,12 +24,12 @@
 "keyBinding.capsLockStatusTitle" = "Caps Lock input-source switch";
 "keyBinding.capsLockStatusOn" = "On";
 "keyBinding.capsLockStatusOff" = "Off";
-"keyBinding.capsLockOnDescription" = "Caps Lock switches input sources through macOS. PriType’s toggle key is turned off so you don’t switch twice.";
-"keyBinding.capsLockOffDescription" = "PriType’s toggle key switches between Korean and English. To use Caps Lock instead, turn it on in macOS Input Sources.";
+"keyBinding.capsLockOnDescription" = "Caps Lock switches input sources through macOS. BetterHangul’s toggle key is turned off so you don’t switch twice.";
+"keyBinding.capsLockOffDescription" = "BetterHangul’s toggle key switches between Korean and English. To use Caps Lock instead, turn it on in macOS Input Sources.";
 "keyBinding.disabledByCapsLock" = "Disabled while Caps Lock input-source switching is on";
 "keyBinding.managedByMacOS" = "macOS Caps Lock";
 "keyBinding.capsLockBlockedTitle" = "Set Caps Lock in macOS";
-"keyBinding.capsLockBlockedMessage" = "Caps Lock is not a PriType custom key. Enable Caps Lock switching in macOS Input Source settings.";
+"keyBinding.capsLockBlockedMessage" = "Caps Lock is not a BetterHangul custom key. Enable Caps Lock switching in macOS Input Source settings.";
 "keyBinding.capsLockBlockedHanjaMessage" = "Caps Lock can’t be used as the Hanja key.";
 "keyBinding.capsLockOpenSettings" = "Open Input Source Settings";
 
@@ -57,25 +57,25 @@
 "update.upToDate" = "You're up to date";
 "update.available" = "New version available: %@";
 "update.error" = "Check failed";
-"update.notificationTitle" = "PriType Update Available";
-"update.notificationBody" = "PriType %@ is now available. Click to install it from Settings.";
+"update.notificationTitle" = "BetterHangul Update Available";
+"update.notificationBody" = "BetterHangul %@ is now available. Click to install it from Settings.";
 "update.autoCheck" = "Automatically check for updates";
 "update.notificationAction" = "Open Update";
 "update.installButton" = "Install Update";
 "update.downloading" = "Downloading...";
 "update.verifying" = "Verifying signature...";
 "update.authorizing" = "Waiting for authorization...";
-"update.installing" = "Installing. PriType will restart shortly.";
-"update.authorizationPrompt" = "PriType needs administrator access to install the update.";
+"update.installing" = "Installing. BetterHangul will restart shortly.";
+"update.authorizationPrompt" = "BetterHangul needs administrator access to install the update.";
 "update.downloadFailed" = "Download failed";
 "update.verificationFailed" = "Could not verify the download";
 "update.installFailed" = "Could not start the install";
 "update.installAlreadyRunning" = "An install is already in progress";
 "update.openReleasePage" = "Open release page";
 "update.cancel" = "Cancel";
-"update.installedTitle" = "PriType updated";
+"update.installedTitle" = "BetterHangul updated";
 "update.installedBody" = "You are now running %@.";
-"update.installIncompleteTitle" = "PriType update did not finish";
+"update.installIncompleteTitle" = "BetterHangul update did not finish";
 "update.installIncompleteBody" = "Installing %@ did not complete. Please install it from the release page.";
 
 /* System */
@@ -103,7 +103,7 @@
 "exclusions.chooseApp" = "Choose Another App…";
 
 /* System Shortcut Conflicts */
-"shortcut.conflictWarning" = "This overlaps with the macOS shortcut “%@”. PriType receives the key first, so consider changing that shortcut in System Settings.";
+"shortcut.conflictWarning" = "This overlaps with the macOS shortcut “%@”. BetterHangul receives the key first, so consider changing that shortcut in System Settings.";
 "shortcut.previousInputSource" = "Select the previous input source";
 "shortcut.nextInputSource" = "Select the next input source";
 "shortcut.spotlight" = "Spotlight search";
@@ -120,7 +120,7 @@
 "pane.hanja.description" = "Turn on Hanja conversion and choose the key that opens the candidates.";
 "pane.exclusions.title" = "Excluded Apps";
 "pane.system.title" = "Permissions";
-"pane.system.description" = "Manage the permissions PriType needs to detect keys, and the default ABC input source.";
+"pane.system.description" = "Manage the permissions BetterHangul needs to detect keys, and the default ABC input source.";
 "pane.update.description" = "Check for a new version and install it without leaving Settings.";
 "pane.experimental.title" = "Experimental";
 "pane.experimental.description" = "Features still being refined. Turn them off if something goes wrong.";
@@ -130,6 +130,6 @@
 "experimental.directInsertionDescription" = "Types the syllable you’re composing without an underline, the only way to do so since macOS 26. Works in native apps; web apps, Electron apps and terminals keep the standard behavior.";
 
 /* Input menu */
-"menu.settings" = "PriType Settings…";
-"menu.about" = "About PriType";
+"menu.settings" = "BetterHangul Settings…";
+"menu.about" = "About BetterHangul";
 "menu.accessibilityNeeded" = "Accessibility Permission Needed…";

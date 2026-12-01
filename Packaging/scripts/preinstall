@@ -1,19 +1,23 @@
 #!/bin/bash
-# preinstall for PriTypeV2.pkg
+# preinstall for BetterHangul.pkg
 
-# 1. Kill existing PriTypeV2 process first (before deleting)
+# 1. Kill the running input method first (before deleting). PriTypeV2 is the
+#    executable this app had while it was called PriType.
 #    macOS IMK will auto-relaunch it after postinstall finishes.
+killall BetterHangul 2>/dev/null || true
 killall PriTypeV2 2>/dev/null || true
 
 # 2. Small delay to ensure the process has fully terminated
 sleep 0.5
 
-# 3. Remove old installations to ensure a clean install
+# 3. Remove old installations, including PriType's, to ensure a clean install
+rm -rf "/Library/Input Methods/BetterHangul.app"
 rm -rf "/Library/Input Methods/PriTypeV2.app"
 rm -rf "/Library/Input Methods/PriType.app"
 
 # Remove from all user home directories (in case of previous relocated installs)
 for user_home in /Users/*; do
+    rm -rf "$user_home/Library/Input Methods/BetterHangul.app"
     rm -rf "$user_home/Library/Input Methods/PriTypeV2.app"
     rm -rf "$user_home/Library/Input Methods/PriType.app"
 done

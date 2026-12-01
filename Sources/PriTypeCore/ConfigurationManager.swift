@@ -725,7 +725,7 @@ public final class ConfigurationManager: ConfigurationProviding, Sendable {
     /// text on every host that passes the selection probe and is not on the
     /// Electron/browser denylist (`ClientCompatibilityPolicy`). This is a research
     /// vehicle — see Docs/KoreanWindowsInputFeasibility.md. Enable via Settings or:
-    ///   defaults write com.pritype.inputmethod.v2 com.pritype.experimentalDirectInsertion -bool YES
+    ///   defaults write io.github.ghostface2232.inputmethod.BetterHangul com.pritype.experimentalDirectInsertion -bool YES
     public var experimentalDirectInsertion: Bool {
         get { directInsertion.value }
         set {

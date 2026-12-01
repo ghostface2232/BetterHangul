@@ -40,10 +40,10 @@ swift run pritype-device-check --interactive
 
 | id | 묻는 것 |
 |---|---|
-| `preferences-domain` | 설치본의 설정 도메인(`com.pritype.inputmethod.v2`)을 읽고 있는가 |
+| `preferences-domain` | 설치본의 설정 도메인(`io.github.ghostface2232.inputmethod.BetterHangul`)을 읽고 있는가 |
 | `accessibility` | 손쉬운 사용 권한이 있는가(탭 생성의 전제) |
 | `input-monitoring` | 입력 모니터링 권한이 있는가(대체 경로의 전제) |
-| `input-source-registered` | PriType이 실제로 입력 소스로 켜져 있는가 |
+| `input-source-registered` | BetterHangul이 실제로 입력 소스로 켜져 있는가 |
 | `event-tap` | 시스템이 이 프로세스에 세션 탭을 내주고, 전용 런루프가 그것을 처리하는가 |
 | `hid-open` | `IOHIDManagerOpen`이 실제 키보드를 여는가 |
 | `fresh-process-probe` | 새 프로세스 프로브가 답을 내놓는가 |
@@ -54,13 +54,13 @@ swift run pritype-device-check --interactive
 
 ### `preferences-domain`이 첫 번째인 이유
 
-명령줄 바이너리에는 번들 식별자가 없어서 자체 `UserDefaults.standard`는 PriType이 키를 하나도 쓴 적 없는 빈 도메인이다. 그대로 두면 설정에 의존하는 모든 검사가 **내장 기본값**을 검증하면서도 사용자의 설치본 결과로 보고하게 된다. 예를 들어 F13을 전환키로 쓰는 사람에게 "우측 Command를 누르세요"라고 안내하고, 사용자가 시키는 대로 누르면 통과해 버린다. 그래서 `preferences-domain` 검사를 가장 먼저, 눈에 띄게 확인한다.
+명령줄 바이너리에는 번들 식별자가 없어서 자체 `UserDefaults.standard`는 BetterHangul이 키를 하나도 쓴 적 없는 빈 도메인이다. 그대로 두면 설정에 의존하는 모든 검사가 **내장 기본값**을 검증하면서도 사용자의 설치본 결과로 보고하게 된다. 예를 들어 F13을 전환키로 쓰는 사람에게 "우측 Command를 누르세요"라고 안내하고, 사용자가 시키는 대로 누르면 통과해 버린다. 그래서 `preferences-domain` 검사를 가장 먼저, 눈에 띄게 확인한다.
 
 ### `hid-open`이 skip으로 나올 때
 
 `IOHIDManagerOpen`이 `kIOReturnExclusiveAccess`(-536870203)를 돌려주면 누군가 이미 키보드를 **seize**한 것이다. 권한 부족은 `kIOReturnNotPermitted`(-536870174)로 따로 구분된다.
 
-**PriTypeV2는 대개 원인이 아니다.** PriType은 `kIOHIDOptionsTypeNone`, 즉 비배타 모드로 연다. 비배타로 연 프로그램끼리는 공존한다. 게다가 `IOKitManager`는 CGEventTap이 실패했을 때만 도는 대체 경로라, 평소 PriType은 HID 매니저를 아예 열지 않는다. 실제로 이 Mac에서 PriTypeV2를 종료하고 `pgrep`으로 확인한 뒤에도 같은 오류가 났다.
+**BetterHangul은 대개 원인이 아니다.** 키보드를 `kIOHIDOptionsTypeNone`, 즉 비배타 모드로 연다. 비배타로 연 프로그램끼리는 공존한다. 게다가 `IOKitManager`는 CGEventTap이 실패했을 때만 도는 대체 경로라, 평소 BetterHangul은 HID 매니저를 아예 열지 않는다. 실제로 이 Mac에서 PriTypeV2를 종료하고 `pgrep`으로 확인한 뒤에도 같은 오류가 났다.
 
 장치를 seize하는 쪽은 **키 리맵퍼**다. Karabiner-Elements가 대표적이며, 원래 그렇게 동작하는 프로그램이다. skip 메시지는 알려진 후보 중 현재 실제로 실행 중인 것들을 나열한다. IOKit은 장치를 누가 점유하고 있는지 알려주지 않으므로, 이 목록은 단정이 아니라 확인해 볼 대상이다.
 
@@ -74,13 +74,13 @@ swift run pritype-device-check --interactive
 
 ### 전환 제외 앱 위의 Spotlight
 
-단위 테스트는 IMK가 활성화를 알린 뒤의 판정만 다룬다. 실제 순서, 즉 Spotlight 입력칸의 `activateServer`가 첫 키보다 먼저 PriType 메인 스레드에 닿는지는 실기기에서만 확인할 수 있다. 합성 키로는 확인할 수 없다(위 절). 원격 데스크톱 클라이언트(예: Windows App)를 제외 목록에 넣고 앞에 둔 채 확인한다.
+단위 테스트는 IMK가 활성화를 알린 뒤의 판정만 다룬다. 실제 순서, 즉 Spotlight 입력칸의 `activateServer`가 첫 키보다 먼저 BetterHangul 메인 스레드에 닿는지는 실기기에서만 확인할 수 있다. 합성 키로는 확인할 수 없다(위 절). 원격 데스크톱 클라이언트(예: Windows App)를 제외 목록에 넣고 앞에 둔 채 확인한다.
 
 1. ⌘Space로 Spotlight를 열자마자, 다른 키보다 **전환키를 먼저** 누른다. Spotlight의 입력 모드가 바뀌어야 한다. 원격 세션에는 아무것도 가지 않아야 한다.
 2. Spotlight를 연 직후 한자키를 먼저 누른다. 원격 세션에 우측 ⌥가 가지 않아야 한다.
-3. Esc로 닫자마자 전환키를 누른다. 원격 세션의 입력기가 전환키를 받아야 하고, PriType 모드는 바뀌지 않아야 한다.
+3. Esc로 닫자마자 전환키를 누른다. 원격 세션의 입력기가 전환키를 받아야 하고, BetterHangul 모드는 바뀌지 않아야 한다.
 4. Spotlight에서 전환키를 누른 채 Esc로 닫은 뒤 전환키를 뗀다. 원격 세션에서 ⌘가 눌린 채 남지 않아야 한다. 다음 전환키는 원격 세션으로 가야 한다.
-5. 반대로, 원격 세션에서 전환키를 누른 채 ⌘Space를 누르고 뗀다. Spotlight가 열리든 원격 세션이 가로채든, PriType 모드는 바뀌지 않아야 한다.
+5. 반대로, 원격 세션에서 전환키를 누른 채 ⌘Space를 누르고 뗀다. Spotlight가 열리든 원격 세션이 가로채든, BetterHangul 모드는 바뀌지 않아야 한다.
 
 macOS 27에서 Spotlight 입력칸의 IMK 클라이언트 번들 ID는 `com.apple.Spotlight`가 아니라 `com.apple.campo`다.
 

@@ -2,7 +2,7 @@
 set -e
 
 # Configuration
-APP_NAME="PriTypeV2"
+APP_NAME="BetterHangul"
 APP_BUNDLE="${APP_NAME}.app"
 ZIP_NAME="${APP_NAME}.zip"
 # The environment's identity, else the first Developer ID Application in the
@@ -22,8 +22,8 @@ rm -rf build_dist
 swift build -c release
 mkdir -p build_dist/Contents/MacOS
 mkdir -p build_dist/Contents/Resources
-cp .build/release/PriType build_dist/Contents/MacOS/PriTypeV2
-Tools/stamp_sdk_version.sh build_dist/Contents/MacOS/PriTypeV2
+cp .build/release/PriType build_dist/Contents/MacOS/$APP_NAME
+Tools/stamp_sdk_version.sh build_dist/Contents/MacOS/$APP_NAME
 cp Info.plist build_dist/Contents/
 cp -R Resources/* build_dist/Contents/Resources/ || true
 Tools/compile_app_icon.sh build_dist/Contents/Resources
@@ -77,6 +77,6 @@ if [ "$NOTARIZE" = "true" ]; then
     spctl --assess --type execute --verbose --ignore-cache "$APP_BUNDLE"
     
     # Re-zip stapled app
-    ditto -c -k --keepParent "$APP_BUNDLE" "PriType_Notarized.zip"
-    echo "Final distribution file: PriType_Notarized.zip"
+    ditto -c -k --keepParent "$APP_BUNDLE" "BetterHangul_Notarized.zip"
+    echo "Final distribution file: BetterHangul_Notarized.zip"
 fi

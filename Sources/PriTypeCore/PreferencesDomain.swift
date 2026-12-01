@@ -20,7 +20,7 @@ import Foundation
 /// that is not the app, and left alone by the app itself.
 public enum PreferencesDomain {
     /// The domain the installed input method writes to.
-    public static let priTypeSuiteName = "com.pritype.inputmethod.v2"
+    public static let priTypeSuiteName = "io.github.ghostface2232.inputmethod.BetterHangul"
 
     private final class Resolved {
         var suiteName: String?

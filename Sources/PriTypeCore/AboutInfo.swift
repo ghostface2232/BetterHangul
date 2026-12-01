@@ -31,11 +31,12 @@ public struct AboutInfo: Sendable {
         "\(version) (\(releaseChannel.displayName))"
     }
     
-    /// GitHub repository that publishes PriType releases (`owner/name`).
+    /// GitHub repository that publishes BetterHangul releases (`owner/name`).
     ///
     /// Update checks and the "latest release" link both read this, so a fork
-    /// only has to change it here.
-    public static let repository = "ghostface2232/PriType-Swift"
+    /// only has to change it here. It was `ghostface2232/PriType-Swift` through
+    /// 2.10; installed builds still ask that name and GitHub redirects them.
+    public static let repository = "ghostface2232/BetterHangul"
 
     /// Page of the newest stable release on GitHub.
     public static var latestReleaseURL: URL {

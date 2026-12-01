@@ -1,6 +1,6 @@
-# Contributing to PriType-Swift
+# Contributing to BetterHangul
 
-Guidelines for contributing to PriType-Swift.
+Guidelines for contributing to BetterHangul.
 
 ## Development Setup
 
@@ -11,8 +11,8 @@ Guidelines for contributing to PriType-Swift.
 
 ### Building
 ```bash
-git clone https://github.com/ghostface2232/PriType-Swift.git
-cd PriType-Swift
+git clone https://github.com/ghostface2232/BetterHangul.git
+cd BetterHangul
 swift build
 ```
 

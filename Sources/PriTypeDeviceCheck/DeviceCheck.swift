@@ -29,7 +29,7 @@ public enum DeviceCheckOutcome: Sendable, Equatable {
     /// The check ran and the system did not behave. Carries what was observed.
     case failed(String)
     /// The check could not run. Carries the precondition that was unmet, in the
-    /// operator's terms — "PriTypeV2 is running", not "kIOReturnExclusiveAccess".
+    /// operator's terms — "BetterHangul is running", not "kIOReturnExclusiveAccess".
     case skipped(String)
 
     public var isPassed: Bool { if case .passed = self { return true }; return false }
