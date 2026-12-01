@@ -20,10 +20,12 @@ import Foundation
 enum KeyboardOwners {
     /// Keyboard-related processes, by the substring that identifies them.
     ///
-    /// Remappers and virtual-keyboard drivers can seize devices. PriTypeV2
-    /// opens keyboards non-exclusively and is listed for context.
+    /// Remappers and virtual-keyboard drivers can seize devices. BetterHangul,
+    /// and PriType (`PriTypeV2`) which it was forked from, open keyboards
+    /// non-exclusively and are listed for context.
     static let known: [(substring: String, name: String)] = [
-        ("PriTypeV2", "PriTypeV2 (the installed input method)"),
+        ("BetterHangul", "BetterHangul (the installed input method)"),
+        ("PriTypeV2", "PriTypeV2 (PriType's input method)"),
         ("Karabiner", "Karabiner-Elements"),
         ("Hammerspoon", "Hammerspoon"),
         ("BetterTouchTool", "BetterTouchTool"),
@@ -50,7 +52,7 @@ enum KeyboardOwners {
                  + "so look for a keyboard remapper or another input method"
         }
         return "another process owns the keyboards; check for a keyboard remapper. "
-             + "PriTypeV2 opens keyboards non-exclusively. Running now: \(owners.joined(separator: ", "))"
+             + "BetterHangul opens keyboards non-exclusively. Running now: \(owners.joined(separator: ", "))"
     }
 
     /// Ask the system which of them are running. Returns the advice line.

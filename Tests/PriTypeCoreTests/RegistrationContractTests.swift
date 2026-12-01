@@ -44,14 +44,14 @@ struct RegistrationContractTests {
         let list = modes(info)
         #expect(list.count == 2, "expected exactly 2 input modes, got \(list.count)")
 
-        let korean = list["com.pritype.inputmethod.v2"] as? [String: Any]
-        let english = list["com.pritype.inputmethod.v2.english"] as? [String: Any]
+        let korean = list["io.github.ghostface2232.inputmethod.BetterHangul"] as? [String: Any]
+        let english = list["io.github.ghostface2232.inputmethod.BetterHangul.english"] as? [String: Any]
         #expect(korean?["tsInputModeScriptKey"] as? String == "smKorean")
         #expect(english?["tsInputModeScriptKey"] as? String == "smRoman")
 
         let comp = info["ComponentInputModeDict"] as? [String: Any]
         let visible = comp?["tsVisibleInputModeOrderedArrayKey"] as? [String]
-        #expect(visible == ["com.pritype.inputmethod.v2", "com.pritype.inputmethod.v2.english"])
+        #expect(visible == ["io.github.ghostface2232.inputmethod.BetterHangul", "io.github.ghostface2232.inputmethod.BetterHangul.english"])
     }
 
     @Test("Declares Caps Lock language-switch capability")
@@ -76,8 +76,8 @@ struct RegistrationContractTests {
     @Test("Core identity keys are correct")
     func coreIdentity() throws {
         let info = try loadInfoPlist()
-        #expect(info["CFBundleIdentifier"] as? String == "com.pritype.inputmethod.v2")
-        #expect(info["InputMethodConnectionName"] as? String == "PriType_InputString_v2")
+        #expect(info["CFBundleIdentifier"] as? String == "io.github.ghostface2232.inputmethod.BetterHangul")
+        #expect(info["InputMethodConnectionName"] as? String == "BetterHangul_Connection")
         #expect(info["InputMethodServerControllerClass"] as? String == "PriTypeInputController")
         let repertoire = info["tsInputMethodCharacterRepertoireKey"] as? [String]
         #expect(repertoire?.contains("Hang") == true, "must declare Hangul repertoire")
@@ -90,8 +90,8 @@ struct RegistrationContractTests {
         #expect(info["tsInputMethodIconFileKey"] as? String == "icon.tiff")
 
         let list = modes(info)
-        let korean = list["com.pritype.inputmethod.v2"] as? [String: Any]
-        let english = list["com.pritype.inputmethod.v2.english"] as? [String: Any]
+        let korean = list["io.github.ghostface2232.inputmethod.BetterHangul"] as? [String: Any]
+        let english = list["io.github.ghostface2232.inputmethod.BetterHangul.english"] as? [String: Any]
 
         #expect(korean?["TISIconIsTemplate"] as? Bool == true)
         #expect(korean?["tsInputModeMenuIconFileKey"] as? String == "input-ko.tiff")

@@ -317,7 +317,7 @@ public final class IMKHarness {
     /// a toggle report), told to `target`'s controller or else the focused one's.
     public func systemSelects(_ mode: InputMode, on target: Field? = nil) {
         guard let field = target ?? focused else { preconditionFailure("No focused field") }
-        let id = mode == .english ? "com.pritype.inputmethod.v2.english" : "com.pritype.inputmethod.v2"
+        let id = mode == .english ? "io.github.ghostface2232.inputmethod.BetterHangul.english" : "io.github.ghostface2232.inputmethod.BetterHangul"
         field.controller.setValue(id, forTag: Int(kTextServiceInputModePropertyTag), client: field.client)
     }
 

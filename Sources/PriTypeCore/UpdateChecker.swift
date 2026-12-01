@@ -181,7 +181,7 @@ public final class UpdateChecker: @unchecked Sendable {
         
         var request = URLRequest(url: url)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("PriType/\(AboutInfo.version)", forHTTPHeaderField: "User-Agent")
+        request.setValue("BetterHangul/\(AboutInfo.version)", forHTTPHeaderField: "User-Agent")
         
         do {
             let (data, response) = try await session.data(for: request)
@@ -277,7 +277,7 @@ public final class UpdateChecker: @unchecked Sendable {
     // MARK: - Release Assets
 
     /// Names the release workflow publishes. All three are needed to install.
-    static let packageAssetName = "PriTypeV2_Release.pkg"
+    static let packageAssetName = "BetterHangul.pkg"
     static let manifestAssetName = "update.json"
     static let signatureAssetName = "update.json.sig"
 

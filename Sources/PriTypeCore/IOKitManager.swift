@@ -120,7 +120,7 @@ public final class IOKitManager: Sendable {
         case inputMonitoringDenied
         /// Never asked, and this caller chose not to prompt.
         case inputMonitoringNotDetermined
-        /// Another process holds the keyboards — in practice, a running PriTypeV2.
+        /// Another process holds the keyboards — in practice, a running BetterHangul.
         case keyboardsExclusivelyOwned(IOReturn)
         /// `IOHIDManagerOpen` failed for some other reason.
         case openFailed(IOReturn)

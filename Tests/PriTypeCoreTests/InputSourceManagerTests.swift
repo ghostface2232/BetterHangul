@@ -7,7 +7,7 @@ struct RomanOverridePolicyTests {
     @Test("Disabled ABC is never revived by a keyboard override")
     func onlyEnabledLayouts() {
         #expect(InputSourceManager.enabledRomanKeyboardLayoutID(in: []) == nil)
-        #expect(InputSourceManager.enabledRomanKeyboardLayoutID(in: ["com.pritype.inputmethod.v2.english"]) == nil)
+        #expect(InputSourceManager.enabledRomanKeyboardLayoutID(in: ["io.github.ghostface2232.inputmethod.BetterHangul.english"]) == nil)
         #expect(InputSourceManager.enabledRomanKeyboardLayoutID(in: ["com.apple.keylayout.US"]) == "com.apple.keylayout.US")
         #expect(InputSourceManager.enabledRomanKeyboardLayoutID(in: ["com.apple.keylayout.US", "com.apple.keylayout.ABC"]) == "com.apple.keylayout.ABC")
     }
@@ -90,7 +90,7 @@ struct DisableABCTests {
         "KeyboardLayout ID": 252
     ]
     private let priType: [String: Any] = [
-        "Bundle ID": "com.pritype.inputmethod.v2",
+        "Bundle ID": "io.github.ghostface2232.inputmethod.BetterHangul",
         "InputSourceKind": "Keyboard Input Method"
     ]
 
@@ -202,7 +202,7 @@ struct DisableABCTests {
         let after = defaults.array(forKey: "AppleEnabledInputSources") as? [[String: Any]] ?? []
         // Order is preserved and exactly the plain ABC entry is gone.
         #expect((after.first?["KeyboardLayout Name"] as? String) == "ABC – QWERTZ")
-        #expect((after.last?["Bundle ID"] as? String) == "com.pritype.inputmethod.v2")
+        #expect((after.last?["Bundle ID"] as? String) == "io.github.ghostface2232.inputmethod.BetterHangul")
         #expect(after.count == 2)
     }
 

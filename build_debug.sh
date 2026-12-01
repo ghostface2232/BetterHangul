@@ -3,7 +3,7 @@ set -e
 export COPYFILE_DISABLE=1
 
 # Define variables
-APP_NAME="PriTypeV2"
+APP_NAME="BetterHangul"
 BUILD_DIR=".build/debug"
 LEGACY_PAYLOAD_DIR="Packaging/Payload"
 TMP_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/pritype-debug-payload.XXXXXX")
@@ -13,8 +13,8 @@ APP_BUNDLE="${APP_NAME}.app"
 CONTENTS_DIR="${PAYLOAD_DIR}/${APP_BUNDLE}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
-PKG_OUTPUT="PriTypeV2_Debug.pkg"
-COMPONENT_PLIST="PriTypeV2_components.plist"
+PKG_OUTPUT="BetterHangul_Debug.pkg"
+COMPONENT_PLIST="BetterHangul_components.plist"
 # Signing identities: the environment's, else the first Developer ID in the
 # keychain for each certificate type.
 APP_SIGN="${APP_SIGN:-$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application:/ {print $2; exit}')}"
@@ -95,7 +95,7 @@ pkgbuild --root "$PAYLOAD_DIR" \
          --component-plist "$COMPONENT_PLIST" \
          --install-location "$INSTALL_DIR" \
          --scripts "Packaging/scripts" \
-         --identifier "com.meapri.PriTypeV2" \
+         --identifier "io.github.ghostface2232.pkg.BetterHangul" \
          --version "$PKG_VERSION" \
          --sign "$PKG_SIGN" \
          "$PKG_OUTPUT"

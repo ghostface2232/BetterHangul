@@ -105,7 +105,7 @@ public enum L10n {
     // MARK: - App
     
     public enum app {
-        public static var name: String { "PriType" }
+        public static var name: String { "BetterHangul" }
         public static var copyright: String { localized("app.copyright") }
     }
     

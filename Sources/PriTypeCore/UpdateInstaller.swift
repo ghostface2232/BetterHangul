@@ -7,7 +7,7 @@ import os
 /// install itself is a privileged command the user authorizes once. Two details
 /// shape everything here:
 ///
-/// - The package's `preinstall` kills PriTypeV2. The process that starts the
+/// - The package's `preinstall` kills BetterHangul. The process that starts the
 ///   install is therefore killed halfway through it, so the command is detached
 ///   and left to finish on its own. How it went is read back from root's log:
 ///   by the process that started it if the install fails before `preinstall`
@@ -85,7 +85,7 @@ public final class UpdateInstaller: @unchecked Sendable {
     /// surprising response from being read into memory whole.
     private static let maximumMetadataSize = 64 * 1024
 
-    static let packageFileName = "PriTypeV2_Release.pkg"
+    static let packageFileName = "BetterHangul.pkg"
     /// The release's signed manifest and its signature, kept beside the package.
     static let manifestFileName = UpdateChecker.manifestAssetName
     static let signatureFileName = UpdateChecker.signatureAssetName
@@ -551,7 +551,7 @@ public final class UpdateInstaller: @unchecked Sendable {
             create: true
         )
         return caches
-            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.pritype.inputmethod.v2", isDirectory: true)
+            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "io.github.ghostface2232.inputmethod.BetterHangul", isDirectory: true)
             .appendingPathComponent("Updates", isDirectory: true)
     }
 

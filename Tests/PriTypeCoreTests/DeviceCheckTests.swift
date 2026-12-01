@@ -369,12 +369,12 @@ struct KeyboardOwnerTests {
     @Test("Names only what is actually running")
     func matchesRunningProcesses() {
         let running = [
-            "/Library/Input Methods/PriTypeV2.app/Contents/MacOS/PriTypeV2",
+            "/Library/Input Methods/BetterHangul.app/Contents/MacOS/BetterHangul",
             "/Library/Application Support/org.pqrs/Karabiner-Elements/Karabiner-Core-Service.app/Contents/MacOS/Karabiner-Core-Service",
             "/usr/libexec/keyboardservicesd",
         ]
         let owners = KeyboardOwners.plausibleOwners(in: running)
-        #expect(owners.contains("PriTypeV2 (the installed input method)"))
+        #expect(owners.contains("BetterHangul (the installed input method)"))
         #expect(owners.contains("Karabiner-Elements"))
         #expect(!owners.contains("Hammerspoon"))
     }
@@ -407,6 +407,6 @@ struct KeyboardOwnerTests {
     func unknownOwner() {
         let advice = KeyboardOwners.advice(owners: [])
         #expect(advice.contains("nothing this check recognizes"))
-        #expect(!advice.contains("PriTypeV2"))
+        #expect(!advice.contains("BetterHangul"))
     }
 }

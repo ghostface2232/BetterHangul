@@ -7,7 +7,7 @@ import AppKit
 // repeatedly. Results: window + /tmp/ime_attr_probe/probe2.log
 
 let logPath = "/tmp/ime_attr_probe/probe2.log"
-let imeDomain = "com.pritype.inputmethod.v2" as CFString
+let imeDomain = "io.github.ghostface2232.inputmethod.BetterHangul" as CFString
 let expKey = "PreeditStyleExperiment" as CFString
 var logLines: [String] = []
 let t0 = Date()

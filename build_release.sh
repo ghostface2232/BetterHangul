@@ -3,7 +3,7 @@ set -e
 export COPYFILE_DISABLE=1
 
 # Define variables
-APP_NAME="PriTypeV2"
+APP_NAME="BetterHangul"
 BUILD_DIR=".build/release"
 LEGACY_PAYLOAD_DIR="Packaging/Payload"
 TMP_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/pritype-release-payload.XXXXXX")
@@ -13,11 +13,11 @@ APP_BUNDLE="${APP_NAME}.app"
 CONTENTS_DIR="${PAYLOAD_DIR}/${APP_BUNDLE}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
-PKG_OUTPUT="PriTypeV2_Release.pkg"
+PKG_OUTPUT="BetterHangul.pkg"
 # A run that stops partway must not leave the last run's package to be taken for
 # this one's.
 rm -f "$PKG_OUTPUT"
-COMPONENT_PLIST="PriTypeV2_components.plist"
+COMPONENT_PLIST="BetterHangul_components.plist"
 # Signing is chosen by the caller, not discovered from the keychain:
 #   APP_SIGN_IDENTITY  codesign identity for the app. Defaults to "-" (ad-hoc).
 #                      Any fixed certificate, even a self-signed one, keeps
@@ -113,7 +113,8 @@ plutil -replace 0.BundleIsRelocatable -bool NO "$COMPONENT_PLIST"
 # Downgrades are the realistic case: a beta tester moving back to stable.
 plutil -replace 0.BundleIsVersionChecked -bool NO "$COMPONENT_PLIST"
 
-# The identifier predates the fork. Keep it so installs of earlier releases upgrade in place.
+# PriType packages used com.meapri.PriTypeV2. A new identifier only leaves their
+# receipt behind: relocation is off and preinstall removes the old app either way.
 PKG_SIGN_ARGS=()
 if [ -n "$PKG_SIGN_IDENTITY" ]; then
     echo "Using Installer Identity: $PKG_SIGN_IDENTITY"
@@ -125,7 +126,7 @@ pkgbuild --root "$PAYLOAD_DIR" \
          --component-plist "$COMPONENT_PLIST" \
          --install-location "$INSTALL_DIR" \
          --scripts "Packaging/scripts" \
-         --identifier "com.meapri.PriTypeV2" \
+         --identifier "io.github.ghostface2232.pkg.BetterHangul" \
          --version "$PKG_VERSION" \
          "${PKG_SIGN_ARGS[@]}" \
          "$PKG_OUTPUT"
@@ -144,7 +145,7 @@ else
 fi
 
 echo "[6/6] Validating the package..."
-if ! pkgutil --payload-files "$PKG_OUTPUT" | grep -q "PriTypeV2.app/Contents/MacOS/PriTypeV2$"; then
+if ! pkgutil --payload-files "$PKG_OUTPUT" | grep -q "BetterHangul.app/Contents/MacOS/BetterHangul$"; then
     echo "Error: the PKG payload is missing the app executable." >&2
     exit 1
 fi

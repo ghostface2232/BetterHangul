@@ -141,7 +141,7 @@ public struct HIDOpenCheck: DeviceCheck {
                             evidence: "no IOHIDManagerOpen was performed by this check")
         case .failure(.keyboardsExclusivelyOwned(let code)):
             // A process has seized the keyboards, so this check could not run.
-            // The installed PriTypeV2 normally opens them non-exclusively.
+            // The installed BetterHangul normally opens them non-exclusively.
             return .skipped(KeyboardOwners.currentAdvice(),
                             evidence: "IOReturn \(code) (kIOReturnExclusiveAccess)")
         case .failure(.inputMonitoringDenied):

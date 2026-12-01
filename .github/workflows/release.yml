@@ -121,6 +121,12 @@ jobs:
     - name: Build and Package
       run: ./build_release.sh
 
+    # Installed PriType builds (2.10.x and earlier) look for an asset of exactly
+    # this name, so the same package is published under it too. The signed
+    # manifest names no file, only its digest, so one manifest covers both.
+    - name: Publish the package under PriType's asset name
+      run: cp BetterHangul.pkg PriTypeV2_Release.pkg
+
     # Signing is over. The steps below include third-party code holding a token
     # that can write releases; the certificate does not stay within their reach.
     - name: Remove signing certificate
@@ -163,7 +169,7 @@ jobs:
         MINIMUM_SYSTEM_VERSION=$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" Info.plist)
 
         swift Tools/sign_update.swift sign \
-          --pkg PriTypeV2_Release.pkg \
+          --pkg BetterHangul.pkg \
           --version "$VERSION" \
           --minimum-system-version "$MINIMUM_SYSTEM_VERSION"
 
@@ -178,7 +184,7 @@ jobs:
           exit 1
         fi
         swift Tools/sign_update.swift verify \
-          --pkg PriTypeV2_Release.pkg \
+          --pkg BetterHangul.pkg \
           --version "$VERSION" \
           --public-key "$PUBLIC_KEY"
 
@@ -186,9 +192,9 @@ jobs:
       if: github.event_name == 'workflow_dispatch'
       uses: actions/upload-artifact@v7
       with:
-        name: PriTypeV2_Release
+        name: BetterHangul
         path: |
-          PriTypeV2_Release.pkg
+          BetterHangul.pkg
           update.json
           update.json.sig
         retention-days: 7
@@ -198,7 +204,7 @@ jobs:
       # Pinned to a commit: a moved tag would run with this job's write token.
       uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
       with:
-        name: "PriType ${{ steps.version.outputs.VERSION }}"
+        name: "BetterHangul ${{ steps.version.outputs.VERSION }}"
         # A suffixed tag (v2.8.0-beta.1) is a beta: flagging it keeps it off
         # /releases/latest, which the settings window links stable users to.
         prerelease: ${{ steps.version.outputs.PRERELEASE }}
@@ -211,6 +217,7 @@ jobs:
         # install this release by itself. They are absent only when the signing
         # secret is, and the step above says so in the log.
         files: |
+          BetterHangul.pkg
           PriTypeV2_Release.pkg
           update.json
           update.json.sig

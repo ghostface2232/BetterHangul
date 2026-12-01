@@ -16,7 +16,7 @@ import Foundation
 ///
 /// This answers that, and only that. Switch it on, type in the host, read the log:
 ///
-///     defaults write com.pritype.inputmethod.v2 com.pritype.dedupProbe -bool YES
+///     defaults write io.github.ghostface2232.inputmethod.BetterHangul com.pritype.dedupProbe -bool YES
 ///
 /// ## What it records, and what it must never record
 ///

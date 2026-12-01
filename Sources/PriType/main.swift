@@ -3,17 +3,21 @@ import InputMethodKit
 import Cocoa
 import PriTypeCore
 
-let kConnectionName = "PriType_InputString_v2"
+let kConnectionName = "BetterHangul_Connection"
 
 // MARK: - App Delegate
 
 class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
     
-    private let updateCheckScheduler = NSBackgroundActivityScheduler(identifier: "com.pritype.inputmethod.v2.updatecheck")
+    private let updateCheckScheduler = NSBackgroundActivityScheduler(identifier: "io.github.ghostface2232.inputmethod.BetterHangul.updatecheck")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         DebugLogger.log("AppDelegate: applicationDidFinishLaunching")
-        
+
+        // Before anything reads configuration: an upgrade from PriType starts
+        // with an empty preferences domain.
+        PriTypePreferencesMigration.migrateIfNeeded()
+
         // Initialize IMK Server
         _ = IMKServer(name: kConnectionName, bundleIdentifier: Bundle.main.bundleIdentifier)
         DebugLogger.log("IMKServer initialized")

@@ -7,7 +7,7 @@ test_icon*.pdf
 icon_*.png
 candidate_icon.png
 *.zip
-PriTypeV2.app/
+BetterHangul.app/
 
 # Build artifacts
 *.pkg
@@ -20,7 +20,7 @@ Packaging/Payload/
 
 # Temporary files
 /test*.swift
-PriTypeV2_components.plist
+BetterHangul_components.plist
 
 # Log & crash files (may contain local paths)
 *.log

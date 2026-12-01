@@ -4,13 +4,13 @@
 
 ## 개요
 
-PriType은 InputMethodKit(IMK) 입력기 하나로 한글과 영문을 모두 처리한다. macOS에는 입력 소스 하나(`com.pritype.inputmethod.v2`)와 그 아래 입력 모드 두 개(한국어, 영문)로 등록된다. 한글은 자체 두벌식 자동자(`DubeolsikEngine`)로 조합하고, 영문 모드에서는 키를 조합 없이 앱에 그대로 넘긴다. 한/영 전환은 macOS 입력 소스 전환이 아니라 PriType 내부의 모드 전환이며, 전환키는 전역 이벤트 탭으로 감지한다.
+BetterHangul은 InputMethodKit(IMK) 입력기 하나로 한글과 영문을 모두 처리한다. macOS에는 입력 소스 하나(`io.github.ghostface2232.inputmethod.BetterHangul`)와 그 아래 입력 모드 두 개(한국어, 영문)로 등록된다. 한글은 자체 두벌식 자동자(`DubeolsikEngine`)로 조합하고, 영문 모드에서는 키를 조합 없이 앱에 그대로 넘긴다. 한/영 전환은 macOS 입력 소스 전환이 아니라 BetterHangul 내부의 모드 전환이며, 전환키는 전역 이벤트 탭으로 감지한다.
 
 ```
 앱 (IMK 클라이언트)
   텍스트 입력창  ◄── insertText / setMarkedText (IMKTextInput)
         ▲
-PriTypeV2.app
+BetterHangul.app
   IMKServer ──► PriTypeInputController        클라이언트마다 하나
                   │  activateServer / handle / deactivateServer / setValue
                   ▼
@@ -27,30 +27,36 @@ PriTypeV2.app
 
 ## 등록 정보 (Info.plist)
 
-- 번들 ID `com.pritype.inputmethod.v2`, 실행 파일 `PriTypeV2`, `LSUIElement`.
-- `InputMethodConnectionName` = `PriType_InputString_v2`, `InputMethodServerControllerClass` = `PriTypeInputController`.
+- 번들 ID `io.github.ghostface2232.inputmethod.BetterHangul`, 실행 파일 `BetterHangul`, `LSUIElement`.
+- `InputMethodConnectionName` = `BetterHangul_Connection`, `InputMethodServerControllerClass` = `PriTypeInputController`.
 - 입력 모드(`ComponentInputModeDict`)
-  - `com.pritype.inputmethod.v2`: 한국어(`smKorean`), 아이콘 `input-ko.tiff`.
-  - `com.pritype.inputmethod.v2.english`: 영문(`smRoman`), 아이콘 `input-en.tiff`.
+  - `io.github.ghostface2232.inputmethod.BetterHangul`: 한국어(`smKorean`), 아이콘 `input-ko.tiff`.
+  - `io.github.ghostface2232.inputmethod.BetterHangul.english`: 영문(`smRoman`), 아이콘 `input-en.tiff`.
   - 메뉴 막대의 입력 소스 아이콘이 현재 모드를 보여 준다. 별도의 메뉴 막대 표시기는 없다.
 - `TICapsLockLanguageSwitchCapable` = true. macOS의 Caps Lock 입력 소스 전환이 두 모드 사이를 오갈 수 있다.
 - 최상위나 모드별 `TISInputSourceID`는 두지 않는다. `RegistrationContractTests`가 이 계약을 지킨다.
+- 2.10.x까지는 PriType이라는 이름으로 원본과 같은 번들 ID `com.pritype.inputmethod.v2`를 썼다. 그래서 원본 PriType과 입력 소스·설정 도메인·IMK 연결 이름이 겹쳤다. 이름을 BetterHangul로 바꾸면서 이 셋을 모두 새로 정했다. 번들 ID에는 macOS 입력기 관례대로 `.inputmethod.`를 넣었다.
+  - 설정 키 이름(`com.pritype.*`)과 모듈·타입 이름은 그대로 두었다. 바꿔도 사용자에게 달라지는 것이 없다.
+  - 새 도메인에 설정이 하나도 없으면 첫 실행 때 PriType 도메인의 `com.pritype.*` 키를 복사한다. PriType 도메인은 지우지 않는다.
+  - 입력 소스와 손쉬운 사용·입력 모니터링 권한은 옮길 수 없다. `postinstall`은 PriType에서 넘어온 설치를 새 설치로 보고 입력 소스 설정을 연다.
+  - 설치된 PriType은 `PriTypeV2_Release.pkg`라는 이름의 릴리스 파일만 찾는다. 그래서 릴리스 워크플로가 같은 패키지를 그 이름으로도 올린다.
 
 ## 시작 순서 (`Sources/PriType/main.swift`)
 
 1. `--abc-layout-status` 인자로 실행되면 ABC 자판 상태만 출력하고 종료한다(`ABCLayoutStatusProbe`, 아래 "입력 소스 관리" 참고).
    `--authorize-update-install <스테이징 디렉터리>`로 실행되면 그 디렉터리에 놓인 업데이트를 검증한 뒤 관리자 암호만 묻고 종료 코드로 답한다(아래 "업데이트" 참고).
-2. `IMKServer`를 만든다.
-3. 저장된 키 바인딩을 이관·보정한다(`ConfigurationManager.migrateKeyBindingsIfNeeded`).
-4. 앞에 있는 앱을 추적해 전환 제외 앱을 판정할 준비를 한다(`ToggleExclusionPolicy.start`).
-5. 키 모니터를 시작한다(`KeyMonitors.start`, 설정 창의 권한 버튼도 같은 함수를 부른다).
+2. PriType에서 옮겨 온 첫 실행이면 PriType의 설정을 이 앱의 도메인으로 복사한다(`PriTypePreferencesMigration`, 위 "등록 정보" 참고).
+3. `IMKServer`를 만든다.
+4. 저장된 키 바인딩을 이관·보정한다(`ConfigurationManager.migrateKeyBindingsIfNeeded`).
+5. 앞에 있는 앱을 추적해 전환 제외 앱을 판정할 준비를 한다(`ToggleExclusionPolicy.start`).
+6. 키 모니터를 시작한다(`KeyMonitors.start`, 설정 창의 권한 버튼도 같은 함수를 부른다).
    - 손쉬운 사용 권한이 없으면 시스템 요청 창을 띄우고, 허용될 때까지 1초마다 확인한 뒤 다시 시작한다.
    - `RightCommandSuppressor`(CGEventTap)를 시작한다. 탭을 시작하기 전에, 탭 콜백이 키마다 읽는 설정(전환키·한자키·전환 시점·한자 켜짐·Caps Lock 전환)을 메인 스레드에서 한 번 읽어 캐시를 채운다. 그러지 않으면 첫 키를 처리할 때 탭 스레드가 탭 잠금을 쥔 채 설정을 읽게 된다. 탭은 만들어지는 순간 켜져 있으므로 바로 끄고, 전용 스레드가 소스를 붙인 뒤에 다시 켠다. IOKit 대체 경로는 탭이 준비된 뒤 켜기 직전에 멈춘다. 교체하는 동안에는 메인 런루프의 HID 콜백이 실행되지 못하므로 두 모니터 모두 키 누름을 놓칠 수는 있지만, 같은 키 누름을 두 모니터가 함께 처리하는 일은 없다. IOKit을 멈출 때 `hidd`와의 블로킹 IPC가 이벤트 탭 잠금 안에서 돌지만, 탭이 아직 꺼져 있어 그 잠금을 기다리는 키 입력은 없다. 탭 시작에 실패하거나 나중에 탭이 시간 초과로 반복해서 꺼지면 `IOKitManager` 대체 경로로 넘기고, 60초 뒤에 탭을 다시 시도한다. IOKit 경로는 입력 모니터링 권한을 확인하고, 없으면 요청한 뒤 허용될 때까지 2초마다 확인한다. 권한이 없어 IOKit도 시작하지 못했으면 키를 감시하는 모니터가 없으므로 탭을 5초 뒤에 다시 시도한다.
-6. 현재 라틴 배열을 읽고 입력 소스 변경을 감시한다(`LatinLayoutWatcher.start()`).
-7. 한자 변환이 켜져 있으면 백그라운드에서 한자 사전을 매핑한다.
-8. 업데이트 알림을 준비한다.
-9. 이전 실행에서 시작한 업데이트 설치 결과를 확인한다(`UpdateInstaller.reportPendingInstall()`).
-10. 자동 확인이 켜져 있으면 백그라운드에서 새 버전을 확인한다.
+7. 현재 라틴 배열을 읽고 입력 소스 변경을 감시한다(`LatinLayoutWatcher.start()`).
+8. 한자 변환이 켜져 있으면 백그라운드에서 한자 사전을 매핑한다.
+9. 업데이트 알림을 준비한다.
+10. 이전 실행에서 시작한 업데이트 설치 결과를 확인한다(`UpdateInstaller.reportPendingInstall()`).
+11. 자동 확인이 켜져 있으면 백그라운드에서 새 버전을 확인한다.
 
 ## 키 입력 경로
 
@@ -103,7 +109,7 @@ keyDown ──► PriTypeInputController.handle(event, client)
 | `mouseCommit` | 조합 영역 밖을 클릭해 IMK가 `commitComposition:`을 부를 때. 비활성화와 달리 키 처리 도중에 와도 미루지 않는다. 확정을 요청한 호스트는 호출이 돌아오면 자기 조합을 끝내므로, 그 뒤에 확정하면 음절이 두 번 들어간다 |
 | `modeTransition` | 사용자 전환키 |
 | `shortcut` | 단축키가 도착하기 전에 이벤트 탭이 ⌘ 누름을 보고 확정을 요청할 때 |
-| `systemModeSwitch` | macOS가 다른 PriType 모드를 선택했을 때(Caps Lock, 입력 메뉴) |
+| `systemModeSwitch` | macOS가 다른 BetterHangul 모드를 선택했을 때(Caps Lock, 입력 메뉴) |
 | `deliveryModeChange` | 현재 전달 어댑터와 결정된 전달 방식이 달라 교체할 때 |
 
 `finalize`는 조합기에서 음절을 꺼낸 뒤 문서에 넣는 일을 어댑터에 맡긴다(`commitEndedComposition`). 조합 표시는 앱의 확정이 필요하고, 직접 삽입의 실제 텍스트는 이미 문서에 있다는 차이를 어댑터만 안다. 세션·컨트롤러·조합기는 어댑터의 타입을 확인하지 않는다. 직접 삽입만 쓰는 상태(`hostMayDropEdits`, `mayStillBeRetired`)와 동작(`prepareForInput`, `continueAsMarkedText`, `resetPreeditTracking`)은 기반 어댑터에 아무 일도 하지 않는 기본값으로 있고, 직접 삽입 어댑터가 재정의한다. 전달 방식(`deliveryMode`)을 비교하는 곳은 네 군데 남아 있다. 정책이 바뀌어 어댑터를 교체할 때, Finder가 활성화 때의 가정(바탕화면)에서 입력칸으로 바뀌며 음절을 이어받을 때, Finder 바탕화면에는 넘길 조합 표시가 없다고 판단할 때, 세션이 본 적 없는 클라이언트로 온 확정 요청을 직접 삽입에서는 세션에 맡길 때다.
@@ -149,7 +155,7 @@ keyDown ──► PriTypeInputController.handle(event, client)
 
 `RightCommandSuppressor`가 전용 스레드의 `CGEventTap`으로 전환키(기본 우측 ⌘)와 한자키(기본 우측 Option)를 감지한다. 설정 창의 키 녹음으로 수정키 하나, 일반 키, 조합 키 모두 등록할 수 있다. 일반 키와 조합 키는 ⌘⌃⌥⇧가 바인딩과 정확히 같을 때만 동작한다(⌃Space 바인딩이 ⌃⌥Space·⌃⌘Space를, F5 바인딩이 ⌘F5 같은 macOS 단축키를 가로채지 않게). IOKit 대체 경로도 같은 규칙이다. Caps Lock과 Fn은 보지 않는다.
 
-입력칸에 포커스가 없을 때(Finder, 입력칸이 선택되지 않은 웹 페이지)도 전환한다. 탭이 이미 키를 삼켰으므로 조합기의 모드만 바꾸고 macOS에 알리며, 로마자 자판 지정은 다음 활성화 때 한다. 단, 이 전환은 PriType이 선택된 입력 소스일 때만 동작한다. 사용자가 다른 입력 소스(ABC, 일본어 등)로 바꿔도 입력칸 포커스가 없을 때와 마찬가지로 활성 컨트롤러가 없으므로, 선택된 입력 소스를 확인하지 않으면 모드 통보가 PriType을 다시 선택해 버린다. 그래서 다른 입력 소스가 선택된 동안에는 탭이 전환키와 한자키를 삼키지 않고 그대로 넘긴다(`ToggleExclusionPolicy`, 아래 제외 앱과 같은 경로). PriType이 처리하지 않을 키를 삼키면 우측 ⌘가 동작하지 않고 우측 ⌘ + C가 c를 입력하기 때문이다. 선택된 입력 소스는 macOS의 변경 알림(`kTISNotifySelectedKeyboardInputSourceChanged`)을 받을 때 메인 스레드에서 읽어 두고, IMK가 PriType에 입력칸이나 키를 주면 PriType이 선택된 것으로 본다. TIS가 답하지 못하면 저장된 값을 바꾸지 않는다.
+입력칸에 포커스가 없을 때(Finder, 입력칸이 선택되지 않은 웹 페이지)도 전환한다. 탭이 이미 키를 삼켰으므로 조합기의 모드만 바꾸고 macOS에 알리며, 로마자 자판 지정은 다음 활성화 때 한다. 단, 이 전환은 BetterHangul이 선택된 입력 소스일 때만 동작한다. 사용자가 다른 입력 소스(ABC, 일본어 등)로 바꿔도 입력칸 포커스가 없을 때와 마찬가지로 활성 컨트롤러가 없으므로, 선택된 입력 소스를 확인하지 않으면 모드 통보가 BetterHangul을 다시 선택해 버린다. 그래서 다른 입력 소스가 선택된 동안에는 탭이 전환키와 한자키를 삼키지 않고 그대로 넘긴다(`ToggleExclusionPolicy`, 아래 제외 앱과 같은 경로). BetterHangul이 처리하지 않을 키를 삼키면 우측 ⌘가 동작하지 않고 우측 ⌘ + C가 c를 입력하기 때문이다. 선택된 입력 소스는 macOS의 변경 알림(`kTISNotifySelectedKeyboardInputSourceChanged`)을 받을 때 메인 스레드에서 읽어 두고, IMK가 BetterHangul에 입력칸이나 키를 주면 BetterHangul이 선택된 것으로 본다. TIS가 답하지 못하면 저장된 값을 바꾸지 않는다.
 
 - 전환 시점(`ToggleTrigger`, 전환키가 수정키 하나일 때만)
   - 누르는 순간(`press`, 기본): 키를 삼키고 즉시 전환한다. 누름은 언제나 삼키고, 뗌은 그 누름을 삼켰을 때만 삼킨다. 이미 누른 것으로 기록된 상태에서 다시 온 누름(뗌을 놓쳤거나 DOWN이 두 번 온 경우)은 전환하지 않고 삼키기만 한다. 앱에 짝 없는 누름을 넘기면 그 뗌을 탭이 삼켜 앱의 ⌘가 눌린 채 남기 때문이다. 키 상태는 이벤트 플래그로 '눌림→뗌' 쪽으로만 바로잡는다. 탭이 보지 못한 누름(탭이 켜지기 전부터 누르고 있던 키)은 앱의 것이다. 수정키를 누르고 있는 동안 다른 키에서 그 수정키 플래그를 떼어 내므로 우측 ⌘ + C는 c를 입력한다. 한자키(수정키 하나일 때)도 누를 때 삼키므로 같은 방식으로 플래그를 떼어 낸다. 이 처리는 후보창 키 라우팅보다 먼저 하므로, 한자키를 떼기 전에 친 숫자도 후보를 고른다.
@@ -159,11 +165,11 @@ keyDown ──► PriTypeInputController.handle(event, client)
 - JIS かな 키(104): 설정과 관계없이 늘 전환키로 동작한다. Chrome 원격 데스크톱은 Windows의 한/영 키를 이 키의 keyDown으로 보내기 때문이다(실기기 기록). ⌘⌃⌥⇧ 없이 눌렀을 때만이고, 반복은 삼키기만 한다. 다른 입력 소스가 선택되어 있거나 제외 앱이면 그대로 넘기므로, 일본어 입력 소스에서는 かな 키가 원래대로 동작한다. IOKit 대체 경로는 다루지 않는다.
 - 원격 수정키(`RemoteModifierTap`): Parsec의 macOS 호스트는 Windows 클라이언트의 수정키를 키 코드 0인 flagsChanged에 공용 비트만 실어 보낸다(2026-11-30 실기기 기록). 어느 키인지도, 좌우도 남지 않는다. Ctrl↔Cmd 치환을 켜면 왼쪽·오른쪽 Ctrl이 모두 ⌘로, 오른쪽·왼쪽 Alt가 모두 ⌥로 온다. Windows의 한/영 전용 키(스캔 코드 0x72)는 Parsec 변환표에 없어 Mac에 아예 오지 않는다(2026-12-01 실기기 확인). 하드웨어는 수정키 변화를 그 키의 키 코드와 좌우 비트로 알리므로, 키 코드가 수정키가 아니고 좌우 비트가 없는 flagsChanged를 원격 수정키로 본다. 바뀐 공용 비트가 곧 바뀐 수정키다. 다른 수정키 없이 눌렀다가 다른 키·클릭 없이 1초 안에 떼면 단독 탭이고, 뗄 때 그 수정키 짝을 이름으로 가진 바인딩(수정키 하나인 전환키, 다음으로 한자키)을 실행한다. 바인딩의 좌우는 따지지 않는다. 그래서 Ctrl↔Cmd 치환을 켠 기본 설정에서는 Windows Ctrl이 전환키, Alt가 한자키로 동작하고(치환을 끄면 Ctrl은 ⌃로 와서 어느 키에도 맞지 않는다), Alt로 전환하려면 전환키를 Option 키로 정한다. 단축키의 시작일 수 있으므로 원격 수정키는 전환 시점 설정과 관계없이 삼키지 않고 뗄 때 동작하며, 원격 ⌘의 누름은 `onCommandDown`을 부르지 않는다. 왼쪽 Alt·Ctrl만 눌렀다 떼도 같이 동작한다. Alt+Tab처럼 짝이 되는 키를 Windows가 가져가 Mac에는 수정키의 누름과 뗌만 오면 그것도 단독 탭으로 읽힌다(기본 설정에서 Alt+Tab은 조합 중인 글자의 한자 후보창을 연다, 실기기 확인). 반복으로 표시된 이벤트는 탭을 시작하지 않는다. 누르는 순간 모드에서는 탭이 클릭을 보지 않으므로 원격 ⌘-클릭도 탭으로 읽힌다. 키 코드가 0이라 키 녹음은 원격 수정키를 받지 않는다. IOKit 대체 경로는 다른 프로세스가 보낸 이벤트를 보지 못하므로 원격 수정키를 다루지 않는다. 2.10.0은 Parsec이 키 코드를 유지한다고 보고 좌우 비트만 보완했기 때문에 실제로는 동작하지 않았다.
 - 전환 제외 앱(`ToggleExclusionPolicy`): 원격 데스크톱·가상 머신처럼 자체 입력기를 쓰는 앱이 키를 받을 때는 전환키와 한자키를 가로채지 않고 그대로 넘긴다.
-  - 키를 받는 앱을 판정할 때는 포커스 소유자를 먼저 본다. 포커스 소유자는 IMK가 PriType을 활성화한 입력칸의 앱이다(`focusDidMove`, 세션이 이미 가진 번들 ID라 호스트 호출이 없다). 활성화보다 키를 먼저 보내는 호스트가 있어서, `handle()`도 세션을 정한 뒤 같은 통지를 한다. 값이 같으면 비교 한 번으로 끝난다. 그 컨트롤러가 비활성화되면 포커스 소유자를 지운다. 늦게 온 이전 입력칸의 비활성화는 새 소유자를 지우지 못한다. 소유자가 없으면 앞에 있는 앱으로 판정한다. 입력칸이 없는 원격 세션, 번들 ID를 주지 않는 클라이언트, 다른 입력 소스가 선택된 경우가 여기에 해당한다. 앱이 활성화되면 포커스 소유자를 잊는다.
+  - 키를 받는 앱을 판정할 때는 포커스 소유자를 먼저 본다. 포커스 소유자는 IMK가 BetterHangul을 활성화한 입력칸의 앱이다(`focusDidMove`, 세션이 이미 가진 번들 ID라 호스트 호출이 없다). 활성화보다 키를 먼저 보내는 호스트가 있어서, `handle()`도 세션을 정한 뒤 같은 통지를 한다. 값이 같으면 비교 한 번으로 끝난다. 그 컨트롤러가 비활성화되면 포커스 소유자를 지운다. 늦게 온 이전 입력칸의 비활성화는 새 소유자를 지우지 못한다. 소유자가 없으면 앞에 있는 앱으로 판정한다. 입력칸이 없는 원격 세션, 번들 ID를 주지 않는 클라이언트, 다른 입력 소스가 선택된 경우가 여기에 해당한다. 앱이 활성화되면 포커스 소유자를 잊는다.
   - Spotlight는 활성화하지 않는 패널이라, 열려도 아래 앱이 앞에 있는 앱으로 남고 활성화 알림도 오지 않는다. 앞 앱만 보던 때는 제외 앱 위에 연 Spotlight에서도 전환키가 멈춰 있었다.
   - 탭 콜백은 이 캐시만 읽는다. 손쉬운 사용 조회는 어디에서도 하지 않는다.
   - 탭이 삼킨 누름은 제외 앱으로 포커스가 옮겨 가도 그 뗌까지 삼킨다. 앱이 누름을 보지 못했으니 뗌도 보지 않아야 한다. 앱이 본 누름(단독 탭 모드, 또는 제외 앱에서 누른 키)은 끝까지 앱의 것이다.
-- Caps Lock 입력 소스 전환이 켜져 있으면 PriType 전환키는 동작하지 않는다(설정 창에서 안내).
+- Caps Lock 입력 소스 전환이 켜져 있으면 BetterHangul 전환키는 동작하지 않는다(설정 창에서 안내).
 
 ### 순서 보장 (`InputModeCoordinator`)
 
@@ -176,13 +182,13 @@ keyDown ──► PriTypeInputController.handle(event, client)
 1. 조합을 확정한다(`finalize(.modeTransition)`).
 2. 로컬 입력 버퍼를 비우고 `HangulComposer.setInputMode`로 모드를 바꾼다. 열린 한자 후보창은 닫힌다.
 3. 영문 모드가 되면, 켜져 있는 로마자 자판(ABC, 없으면 U.S.)을 앱에 지정한다(`overrideKeyboardWithKeyboardNamed`). 영문 키는 이 자판으로 입력된다.
-4. 메뉴 막대의 입력 소스 표시가 따라오도록 macOS에 선택된 PriType 모드를 알린다(`systemModeReporter` → `InputSourceManager.selectPriTypeMode`). 조합기는 이미 전환됐으므로 메인 큐에서 나중에 실행한다. Apple ABC 입력 소스는 선택하지 않는다.
+4. 메뉴 막대의 입력 소스 표시가 따라오도록 macOS에 선택된 BetterHangul 모드를 알린다(`systemModeReporter` → `InputSourceManager.selectPriTypeMode`). 조합기는 이미 전환됐으므로 메인 큐에서 나중에 실행한다. Apple ABC 입력 소스는 선택하지 않는다.
 
 ### macOS가 모드를 선택할 때 (`setValue(_:forTag:client:)`)
 
 Caps Lock, 입력 메뉴, 그리고 4단계 통보에 대한 응답이 모두 이 경로로 들어온다.
 
-- 통보의 응답(에코): `SystemModeEchoFilter`가 PriType이 보낸 통보를 기억했다가 그 응답은 기록만 하고 적용하지 않는다. 빠른 연속 전환에서 늦게 도착한 응답이 모드를 되돌리지 않게 하기 위해서다. 선택이 실패한 통보는 거두고, 사용자가 실제로 입력 소스를 바꾸면 남은 통보를 지우며, 응답 없는 통보는 1초 뒤 만료된다.
+- 통보의 응답(에코): `SystemModeEchoFilter`가 BetterHangul이 보낸 통보를 기억했다가 그 응답은 기록만 하고 적용하지 않는다. 빠른 연속 전환에서 늦게 도착한 응답이 모드를 되돌리지 않게 하기 위해서다. 선택이 실패한 통보는 거두고, 사용자가 실제로 입력 소스를 바꾸면 남은 통보를 지우며, 응답 없는 통보는 1초 뒤 만료된다.
 - 재확인: 포커스가 바뀔 때마다 IMK는 현재 입력 소스를 다시 알린다. 직전에 본 값과 같으면 무시한다. 무시하지 않으면 전환키로 바꾼 모드가 포커스를 옮길 때마다 되돌아간다.
 - 실제 선택: 이 컨트롤러가 공유 조합기의 주인이면 조합을 확정하고 모드를 바꾼다. 주인이 없으면(입력칸에 포커스가 없을 때) 조합 중인 글자도 없으므로 바로 모드를 바꾼다. 다음에 활성화되는 컨트롤러가 이 컨트롤러라는 보장이 없어, 보류하면 선택이 사라지고 메뉴 막대와 실제 모드가 어긋난다. 다른 컨트롤러가 주인이면 값을 보류했다가 이 컨트롤러가 활성화될 때 적용하되, 그사이 다른 선택이 있었으면 버린다(`DeferredInputMode`).
 
@@ -233,7 +239,7 @@ Caps Lock, 입력 메뉴, 그리고 4단계 통보에 대한 응답이 모두 �
 - 창이 떠 있는 동안에는 이벤트 탭이 후보창 키를 직접 가로챈다(`shownPageCandidates`, `route`). Terminal처럼 조합 중인 글자가 없으면 Esc·방향키·Return을 입력기에 넘기지 않는 앱이 있기 때문이다. 숫자는 키 위치로 인식하며, 현재 쪽에 후보가 없는 숫자는 창을 닫고 앱으로 넘긴다. 후보를 고르면 선택 결과를 앱에 보내기 전에 가로채기를 멈춘다. 선택 직후에 친 Return이나 숫자가 닫히는 중인 창의 키로 삼켜지지 않게 하기 위해서다.
 - 닫히는 경우: 선택, Esc, 한자키 다시 누르기, 한/영 전환, 포커스가 다른 창이나 앱으로 이동, 후보창 밖 클릭, 한자 변환 끄기.
 - 포커스 이동 시 후보창은 두 곳에서 닫는다: 주인 컨트롤러의 `deactivateServer`와, 다른 컨트롤러가 공유 조합기를 넘겨받는 `claimActiveController`다. IMK는 새 입력칸을 먼저 활성화하고 이전 입력칸을 나중에 비활성화하기도 하는데, 이때 이전 컨트롤러는 이미 주인이 아니어서 비활성화 경로에서는 창을 닫지 않기 때문이다.
-- 후보창 밖 클릭은 창이 떠 있는 동안만 거는 전역 마우스 모니터로 감지한다. 조합 중인 글자가 있으면 클릭할 때 IMK가 확정을 요청하지만, 조합 중인 글자가 없으면(확정된 단어를 찾은 경우) IMK가 클릭을 입력기에 알리지 않는다. 그래서 전역 마우스 모니터가 없으면 클릭으로 옮겨진 커서 앞 글자를 다음 숫자키가 바꿔 버릴 수 있다. 후보창 자체의 클릭은 PriType 앱으로 오므로 이 모니터에 잡히지 않는다. 밖을 클릭해 후보창을 닫으면 입력 버퍼도 비운다(`onClickOutside`). 커서가 옮겨졌을 수 있어 버퍼가 더는 커서 앞 글자가 아니기 때문이다.
+- 후보창 밖 클릭은 창이 떠 있는 동안만 거는 전역 마우스 모니터로 감지한다. 조합 중인 글자가 있으면 클릭할 때 IMK가 확정을 요청하지만, 조합 중인 글자가 없으면(확정된 단어를 찾은 경우) IMK가 클릭을 입력기에 알리지 않는다. 그래서 전역 마우스 모니터가 없으면 클릭으로 옮겨진 커서 앞 글자를 다음 숫자키가 바꿔 버릴 수 있다. 후보창 자체의 클릭은 BetterHangul 앱으로 오므로 이 모니터에 잡히지 않는다. 밖을 클릭해 후보창을 닫으면 입력 버퍼도 비운다(`onClickOutside`). 커서가 옮겨졌을 수 있어 버퍼가 더는 커서 앞 글자가 아니기 때문이다.
 
 ### 후보창 위치 (`CursorRectResolver`, `HanjaCandidateWindow.panelOrigin`)
 
@@ -288,9 +294,9 @@ SwiftUI, 720×560. 사이드바(`NavigationSplitView`)에서 다음 항목을 �
 
 `UpdateChecker`가 GitHub Releases API에서 가장 높은 정식 릴리스(초안·사전 릴리스 제외)를 찾아 버전을 비교한다. 마지막 성공 후 24시간이 지나야 다시 확인한다. 새 버전이 있으면 `UpdateNotifier`가 알림을 보내고, 누르면 설정 창의 업데이트 패널을 연다. 알림 권한은 처음 보낼 때 요청한다.
 
-설정 창의 "업데이트 설치"는 패키지를 내려받아 서명을 확인한 뒤 관리자 권한으로 설치한다(`UpdateInstaller`). 암호 창을 띄우는 `do shell script … with administrator privileges`는 사용자가 답할 때까지 호출한 스레드를 붙잡으므로, 입력기 안에서 부르지 않고 자기 실행 파일을 `--authorize-update-install`로 다시 띄워 그 자식 프로세스가 암호를 묻게 한다. 입력기는 자식 프로세스의 종료를 비동기로 기다리므로 암호 창이 떠 있어도 키 입력은 계속 처리된다. 같은 실행 파일이라 암호 창은 PriType의 요청으로 보인다. 종료 코드 0은 설치 시작, 3은 취소, 1은 실패(이유는 표준 오류)다.
+설정 창의 "업데이트 설치"는 패키지를 내려받아 서명을 확인한 뒤 관리자 권한으로 설치한다(`UpdateInstaller`). 암호 창을 띄우는 `do shell script … with administrator privileges`는 사용자가 답할 때까지 호출한 스레드를 붙잡으므로, 입력기 안에서 부르지 않고 자기 실행 파일을 `--authorize-update-install`로 다시 띄워 그 자식 프로세스가 암호를 묻게 한다. 입력기는 자식 프로세스의 종료를 비동기로 기다리므로 암호 창이 떠 있어도 키 입력은 계속 처리된다. 같은 실행 파일이라 암호 창은 BetterHangul의 요청으로 보인다. 종료 코드 0은 설치 시작, 3은 취소, 1은 실패(이유는 표준 오류)다.
 
-누구든 PriType을 이 인자로 실행할 수 있으므로 자식 프로세스는 호출한 쪽이 건넨 것을 믿지 않는다. 받는 것은 스테이징 디렉터리 하나뿐이고, 부모가 내려받아 둔 패키지·`update.json`·`update.json.sig`를 스스로 다시 검증한다. 릴리스 키의 서명과 패키지의 크기·SHA-256이 맞아야 암호를 묻는다. 매니페스트의 버전은 숫자와 점으로만 된 정식 릴리스 번호여야 하며(`2.9.6-beta.1`은 물론 `2.9.6rc1`도 거부한다), 실행 중인 버전보다 새 버전이어야 한다. 실행 중인 빌드가 베타면 같은 버전 번호의 정식 릴리스도 허용한다. 그래서 이 진입점으로 할 수 있는 최대치는 진짜 PriType 업데이트를 제안하는 것이다. root는 패키지를 자기만 쓸 수 있는 곳에 복사한 뒤 해시를 한 번 더 확인하므로, 검증 뒤에 파일을 바꿔치기해도 설치되지 않는다.
+누구든 BetterHangul을 이 인자로 실행할 수 있으므로 자식 프로세스는 호출한 쪽이 건넨 것을 믿지 않는다. 받는 것은 스테이징 디렉터리 하나뿐이고, 부모가 내려받아 둔 패키지·`update.json`·`update.json.sig`를 스스로 다시 검증한다. 릴리스 키의 서명과 패키지의 크기·SHA-256이 맞아야 암호를 묻는다. 매니페스트의 버전은 숫자와 점으로만 된 정식 릴리스 번호여야 하며(`2.9.6-beta.1`은 물론 `2.9.6rc1`도 거부한다), 실행 중인 버전보다 새 버전이어야 한다. 실행 중인 빌드가 베타면 같은 버전 번호의 정식 릴리스도 허용한다. 그래서 이 진입점으로 할 수 있는 최대치는 진짜 BetterHangul 업데이트를 제안하는 것이다. root는 패키지를 자기만 쓸 수 있는 곳에 복사한 뒤 해시를 한 번 더 확인하므로, 검증 뒤에 파일을 바꿔치기해도 설치되지 않는다.
 
 설치 결과는 root의 로그(`/private/var/log/pritype-update.log`)로 판단한다. root는 명령을 돌려주기 전에 로그를 비우고, 설치가 끝날 때 마지막 줄에 `status=N`을 쓴다. 그래서 `status=` 줄이 없으면 아직 설치 중이다. 설치를 시작한 프로세스는 이 로그를 1초마다 읽는다. `preinstall`은 설치 결과와 상관없이 이 프로세스를 끝내므로, 살아서 실패 상태를 읽었다면 복사나 해시 확인 등 `preinstall` 전에 실패한 것이다. 이때 설정 창에 오류를 표시하고 알림을 보낸다. 그 뒤의 실패는 다음 실행의 `reportPendingInstall`이 같은 판정으로 알리는데, `preinstall`이 번들을 지운 뒤 실패하면 다음 실행이 없어 아무도 알리지 못한다. `preinstall`이 프로세스를 끝낸 직후 IMK가 구버전을 다시 띄우거나 `postinstall`이 새 버전을 띄우면 설치가 아직 끝나지 않았을 수 있으므로, `status=` 줄이 나올 때까지 판정을 미룬다. 암호 창은 입력기가 죽어도 남으므로, 시도 시각보다 오래된 로그나 없는 로그도 이번 결과로 읽지 않고 기다린다. 깨어 있는 시간으로 10분 동안 로그가 변하지 않으면 root가 사라진 것으로 본다. 정식 채널은 실패 기록이 남아 있어도 실행 중인 버전이 설치하려던 버전과 같으면 설치된 것으로 본다(직접 설치한 경우). 같은 번호를 제안받는 베타만 로그 기록을 우선한다. 베타는 root가 `status=0`을 남겼을 때만 같은 번호를 설치된 것으로 보고, 로그가 없거나 위의 10분이 지나면 설치되지 않은 것으로 본다. 알림 권한이 없어도 실패를 알 수 있도록, 실패한 버전은 설정 창을 다음에 열 때 한 번 표시한다. 암호 창과 root 설치를 진행하는 실행은 한 번에 하나뿐이다.
 
@@ -346,7 +352,7 @@ SwiftUI, 720×560. 사이드바(`NavigationSplitView`)에서 다음 항목을 �
 
 | 타깃 | 종류 | 역할 |
 |---|---|---|
-| `PriType` | 실행 파일 | 앱 진입점(`main.swift`). 번들에서는 `PriTypeV2` |
+| `PriType` | 실행 파일 | 앱 진입점(`main.swift`). 번들에서는 `BetterHangul` |
 | `PriTypeCore` | 라이브러리 | 입력기 로직 전부. 외부 의존성이 없다. libhangul-swift는 테스트 타깃만 쓴다(한자 사전을 libhangul `HanjaTable`과 대조) |
 | `PriTypeIMKHarness` | 라이브러리 | 실제 `PriTypeInputController`를 가짜 입력칸(`FakeTextClient`)에 연결해 키를 흘려 넣는 통합 테스트 도구. 한자 후보창은 `FakeCandidatePresenter`가 대신해 후보를 기록하고 선택·클릭을 흉내 낸다. `Dubeolsik`은 한글 문장을 두벌식 키로 바꾼다 |
 | `PriTypeHanjaCompiler` | 실행 파일 | `hanja.txt` → `hanja.dat` 컴파일 |
@@ -387,8 +393,8 @@ SwiftUI, 720×560. 사이드바(`NavigationSplitView`)에서 다음 항목을 �
 | `HanjaDictionary` | 매핑 한자 사전의 형식, 이진 탐색, 컴파일러 |
 | `HanjaCandidateWindow` | 한자 후보창, 키 처리와 이벤트 탭 라우팅, 배치 |
 | `CursorRectResolver` | 후보창 좌표 전략과 유효성 검증 |
-| `InputSourceManager` | TIS 조회, PriType 모드 선택, ABC 끄기 |
-| `DistributedNotificationObserver` | PriType이 비활성 상태여도 분산 알림을 즉시 받아 메인 큐에서 처리한다 |
+| `InputSourceManager` | TIS 조회, BetterHangul 모드 선택, ABC 끄기 |
+| `DistributedNotificationObserver` | BetterHangul이 비활성 상태여도 분산 알림을 즉시 받아 메인 큐에서 처리한다 |
 | `ABCLayoutStatusProbe`, `ABCRemovalVerification` | ABC 끄기 결과를 새 프로세스로 확인 |
 | `ConfigurationManager` | 사용자 설정(`UserDefaults`), 키 바인딩 이관, macOS 설정 읽기(`PolledPreference`). `ConfigurationProviding`으로 테스트에서 대체 가능 |
 | `PreferencesDomain` | 이 프로세스에서 읽을 앱 설정 도메인을 정한다 |
@@ -429,7 +435,7 @@ Swift Testing 기반, 747개 테스트와 91개 Suite(2026-11-30 기준). Comman
 | 스크립트 | 하는 일 |
 |---|---|
 | `install.sh` | 릴리스 빌드, 앱 번들 조립, 서명(지정한 인증서 → `PriType Release` → Apple Development → 자체 서명 `PriTypeDev` → ad-hoc), `~/Library/Input Methods`에 설치 |
-| `build_release.sh` | 릴리스 빌드, 서명(`APP_SIGN_IDENTITY`, 기본 ad-hoc), `/Library/Input Methods`에 설치하는 pkg 생성. Developer ID 인증서와 `KEYCHAIN_PROFILE`을 주면 pkg 서명과 공증까지 한다. 결과는 `PriTypeV2_Release.pkg` |
+| `build_release.sh` | 릴리스 빌드, 서명(`APP_SIGN_IDENTITY`, 기본 ad-hoc), `/Library/Input Methods`에 설치하는 pkg 생성. Developer ID 인증서와 `KEYCHAIN_PROFILE`을 주면 pkg 서명과 공증까지 한다. 결과는 `BetterHangul.pkg` |
 | `build_debug.sh` | 디버그 빌드 pkg를 만든다. Developer ID Application과 Installer 인증서가 필요하며, 항상 `PriTypeNotary` 프로필로 공증한다 |
 | `distribute.sh` | 서명한 앱을 zip으로 묶고 선택적으로 공증 |
 | `Packaging/scripts/` | pkg의 `preinstall`(이전 버전 제거), `postinstall`(입력 관련 프로세스 재시작, 새 설치면 입력 소스 설정 열기) |

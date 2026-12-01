@@ -1,6 +1,6 @@
 /* Localized versions of Info.plist keys */
-"CFBundleName" = "PriType";
-"CFBundleDisplayName" = "PriType";
-"com.pritype.inputmethod.v2" = "PriType";
-"com.pritype.inputmethod.v2.korean" = "한글";
-"com.pritype.inputmethod.v2.english" = "영어";
+"CFBundleName" = "BetterHangul";
+"CFBundleDisplayName" = "BetterHangul";
+"io.github.ghostface2232.inputmethod.BetterHangul" = "BetterHangul";
+"io.github.ghostface2232.inputmethod.BetterHangul.korean" = "한글";
+"io.github.ghostface2232.inputmethod.BetterHangul.english" = "영어";

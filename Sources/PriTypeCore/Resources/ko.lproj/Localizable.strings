@@ -24,12 +24,12 @@
 "keyBinding.capsLockStatusTitle" = "Caps Lock 입력 소스 전환";
 "keyBinding.capsLockStatusOn" = "켜짐";
 "keyBinding.capsLockStatusOff" = "꺼짐";
-"keyBinding.capsLockOnDescription" = "macOS 입력 소스 설정에 따라 Caps Lock으로 전환합니다. 두 번 전환되지 않도록 PriType 전환키는 꺼 둡니다.";
-"keyBinding.capsLockOffDescription" = "PriType 전환키로 한/영을 전환합니다. Caps Lock을 쓰려면 macOS 입력 소스 설정에서 켜세요.";
+"keyBinding.capsLockOnDescription" = "macOS 입력 소스 설정에 따라 Caps Lock으로 전환합니다. 두 번 전환되지 않도록 BetterHangul 전환키는 꺼 둡니다.";
+"keyBinding.capsLockOffDescription" = "BetterHangul 전환키로 한/영을 전환합니다. Caps Lock을 쓰려면 macOS 입력 소스 설정에서 켜세요.";
 "keyBinding.disabledByCapsLock" = "Caps Lock 입력 소스 전환이 켜져 있어 비활성화됨";
 "keyBinding.managedByMacOS" = "macOS Caps Lock";
 "keyBinding.capsLockBlockedTitle" = "Caps Lock은 macOS에서 설정합니다";
-"keyBinding.capsLockBlockedMessage" = "PriType 전환키로는 사용할 수 없습니다. macOS 입력 소스 설정에서 Caps Lock 전환을 켜 주세요.";
+"keyBinding.capsLockBlockedMessage" = "BetterHangul 전환키로는 사용할 수 없습니다. macOS 입력 소스 설정에서 Caps Lock 전환을 켜 주세요.";
 "keyBinding.capsLockBlockedHanjaMessage" = "Caps Lock은 한자키로 사용할 수 없습니다.";
 "keyBinding.capsLockOpenSettings" = "입력 소스 설정 열기";
 
@@ -57,25 +57,25 @@
 "update.upToDate" = "최신 버전입니다";
 "update.available" = "새 버전 사용 가능: %@";
 "update.error" = "확인 실패";
-"update.notificationTitle" = "PriType 업데이트 사용 가능";
-"update.notificationBody" = "PriType %@이(가) 출시되었습니다. 클릭하면 설정 창에서 바로 설치할 수 있습니다.";
+"update.notificationTitle" = "BetterHangul 업데이트 사용 가능";
+"update.notificationBody" = "BetterHangul %@이(가) 출시되었습니다. 클릭하면 설정 창에서 바로 설치할 수 있습니다.";
 "update.autoCheck" = "자동으로 업데이트 확인";
 "update.notificationAction" = "업데이트 열기";
 "update.installButton" = "업데이트 설치";
 "update.downloading" = "다운로드 중...";
 "update.verifying" = "서명 확인 중...";
 "update.authorizing" = "권한 승인 대기 중...";
-"update.installing" = "설치 중입니다. 곧 PriType이 다시 시작됩니다.";
-"update.authorizationPrompt" = "PriType을 업데이트하려면 관리자 권한이 필요합니다.";
+"update.installing" = "설치 중입니다. 곧 BetterHangul이 다시 시작됩니다.";
+"update.authorizationPrompt" = "BetterHangul을 업데이트하려면 관리자 권한이 필요합니다.";
 "update.downloadFailed" = "다운로드 실패";
 "update.verificationFailed" = "서명 확인 실패";
 "update.installFailed" = "설치를 시작하지 못했습니다";
 "update.installAlreadyRunning" = "이미 설치가 진행 중입니다";
 "update.openReleasePage" = "릴리스 페이지 열기";
 "update.cancel" = "취소";
-"update.installedTitle" = "PriType 업데이트 완료";
+"update.installedTitle" = "BetterHangul 업데이트 완료";
 "update.installedBody" = "이제 %@ 버전을 사용합니다.";
-"update.installIncompleteTitle" = "PriType 업데이트가 끝나지 않았습니다";
+"update.installIncompleteTitle" = "BetterHangul 업데이트가 끝나지 않았습니다";
 "update.installIncompleteBody" = "%@ 설치가 완료되지 않았습니다. 릴리스 페이지에서 직접 설치해 주세요.";
 
 /* System */
@@ -103,7 +103,7 @@
 "exclusions.chooseApp" = "다른 앱 선택…";
 
 /* System Shortcut Conflicts */
-"shortcut.conflictWarning" = "macOS의 “%@” 단축키와 겹칩니다. PriType이 먼저 받으므로 시스템 설정에서 그 단축키를 바꾸는 것이 좋습니다.";
+"shortcut.conflictWarning" = "macOS의 “%@” 단축키와 겹칩니다. BetterHangul이 먼저 받으므로 시스템 설정에서 그 단축키를 바꾸는 것이 좋습니다.";
 "shortcut.previousInputSource" = "이전 입력 소스 선택";
 "shortcut.nextInputSource" = "다음 입력 소스 선택";
 "shortcut.spotlight" = "Spotlight 검색";
@@ -120,7 +120,7 @@
 "pane.hanja.description" = "한자 변환을 켜고 후보 창을 여는 키를 정합니다.";
 "pane.exclusions.title" = "제외 앱";
 "pane.system.title" = "권한";
-"pane.system.description" = "PriType이 키를 감지하는 데 필요한 권한과 기본 ABC 입력 소스를 관리합니다.";
+"pane.system.description" = "BetterHangul이 키를 감지하는 데 필요한 권한과 기본 ABC 입력 소스를 관리합니다.";
 "pane.update.description" = "새 버전이 나왔는지 확인하고, 설정 창에서 바로 내려받아 설치합니다.";
 "pane.experimental.title" = "실험적 기능";
 "pane.experimental.description" = "아직 다듬고 있는 기능입니다. 문제가 생기면 끄세요.";
@@ -130,6 +130,6 @@
 "experimental.directInsertionDescription" = "조합 중인 글자를 밑줄 없이 바로 입력합니다. macOS 26부터 조합 밑줄을 없애는 유일한 방법입니다. 네이티브 앱에만 적용되고, 웹·Electron 앱과 터미널에서는 기존 방식으로 동작합니다.";
 
 /* Input menu */
-"menu.settings" = "PriType 설정…";
-"menu.about" = "PriType 정보";
+"menu.settings" = "BetterHangul 설정…";
+"menu.about" = "BetterHangul 정보";
 "menu.accessibilityNeeded" = "손쉬운 사용 권한 필요…";

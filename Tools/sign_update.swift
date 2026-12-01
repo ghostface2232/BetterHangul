@@ -15,9 +15,9 @@
 // Usage:
 //   swift Tools/sign_update.swift generate-key
 //   UPDATE_SIGNING_KEY=<base64> swift Tools/sign_update.swift sign \
-//       --pkg PriTypeV2_Release.pkg --version 2.8.1 [--minimum-system-version 14.0] \
+//       --pkg BetterHangul.pkg --version 2.8.1 [--minimum-system-version 14.0] \
 //       [--output-dir .]
-//   swift Tools/sign_update.swift verify --pkg PriTypeV2_Release.pkg \
+//   swift Tools/sign_update.swift verify --pkg BetterHangul.pkg \
 //       --manifest update.json --signature update.json.sig --public-key <base64>
 
 import CryptoKit
